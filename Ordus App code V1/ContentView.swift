@@ -1,0 +1,2719 @@
+//
+//  ContentView.swift
+//  Ordus App code V1
+//
+//  Created by jensen hancock on 16/9/2025.
+//
+
+import SwiftUI
+
+struct ContentView: View {
+    private let horizontalPadding: CGFloat = 20
+    private let sectionSpacing: CGFloat = 24
+    @State private var selectedArticle: Article?
+    @State private var selectedTab: BottomTab = .home
+    @StateObject private var blocksStore = BlocksStore()
+    @State private var selectedTimeZone: TimeZone = TimeZone.current
+    @State private var showingTimeZoneSelector = false
+    @EnvironmentObject var authManager: AuthenticationManager
+    // New: user menu and auth sheet
+    @State private var showingUserMenu = false
+    @State private var showingAuthSheet = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Group {
+                switch selectedTab {
+                case .exercise:
+                    ExerciseView()
+                case .grid:
+                    ExploreScreen()
+                case .home:
+                    VStack(spacing: 0) {
+                        header
+                            .background(Color(uiColor: .systemGray6))
+                            .zIndex(1)
+                        
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: sectionSpacing) {
+                                statsCard
+                                blocksSection(title: "Blocks", artworks: sampleMyWork)
+                                articlesSection(title: "Learn", articles: sampleArticles)
+                                Spacer(minLength: 80)
+                            }
+                            .padding(.horizontal, horizontalPadding)
+                            .padding(.top, 12)
+                            .padding(.bottom, 100)
+                        }
+                    }
+                case .chat:
+                    MessagesView(chats: ContentView.sampleChatsStatic)
+                case .profile:
+                    BlocksView(store: blocksStore)
+                }
+            }
+
+            tabBar
+        }
+        .background(Color(uiColor: .systemGray6))
+        .onAppear { blocksStore.seedDailyDefaultsIfNeeded() }
+        .sheet(item: $selectedArticle) { article in
+            ArticleDetailView(article: article)
+        }
+        .sheet(isPresented: $showingTimeZoneSelector) {
+            TimeZoneSelectorView(selectedTimeZone: $selectedTimeZone)
+        }
+        // New: present auth flow when requested from user menu
+        .sheet(isPresented: $showingAuthSheet) {
+            AuthenticationView()
+        }
+    }
+
+    // MARK: - Messages UI
+    private struct Chat: Identifiable {
+        let id = UUID()
+        let name: String
+        let preview: String
+        let time: String
+    }
+
+    private var sampleChats: [Chat] {
+        [
+            Chat(name: "Ava", preview: "Let's meet at 3?", time: "2m"),
+            Chat(name: "Noah", preview: "Sent the files.", time: "12m"),
+            Chat(name: "Mia", preview: "Nice work on Blocks!", time: "1h"),
+            Chat(name: "Liam", preview: "👍", time: "3h"),
+            Chat(name: "Zoe", preview: "Talk tomorrow?", time: "Yesterday")
+        ]
+    }
+
+    private struct MessagesView: View {
+        let chats: [Chat]
+        var body: some View {
+            NavigationView {
+            List {
+                    Section(header: Text("Recent")) {
+                        ForEach(chats) { chat in
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(Color.blue.opacity(0.15))
+                                    .frame(width: 40, height: 40)
+                                    .overlay(Image(systemName: "person.fill").foregroundColor(.blue))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(chat.name)
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Text(chat.preview)
+                                        .font(.system(size: 13))
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Text(chat.time)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .navigationTitle("Messages")
+            }
+        }
+    }
+
+    // Static copy to allow inner view access without capturing self
+    private static var sampleChatsStatic: [Chat] = [
+        Chat(name: "Ava", preview: "Let's meet at 3?", time: "2m"),
+        Chat(name: "Noah", preview: "Sent the files.", time: "12m"),
+        Chat(name: "Mia", preview: "Nice work on Blocks!", time: "1h"),
+        Chat(name: "Liam", preview: "👍", time: "3h"),
+        Chat(name: "Zoe", preview: "Talk tomorrow?", time: "Yesterday")
+    ]
+
+    // MARK: - Blocks (Calendar tab)
+    final class BlocksStore: ObservableObject {
+        @Published var blocks: [Block] = []
+        @Published var mustDoTasks: [TaskItem] = []
+        @Published var workTasks: [TaskItem] = []
+        private let lastSeedKey = "blocks_last_daily_seed"
+
+        func seedDailyDefaultsIfNeeded() {
+            let formatter = DateFormatter()
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.dateFormat = "yyyy-MM-dd"
+            let today = formatter.string(from: Date())
+
+            let defaults = UserDefaults.standard
+            let last = defaults.string(forKey: lastSeedKey)
+            guard last != today else { return }
+
+            // Seed defaults once per day
+            if !blocks.contains(where: { $0.title == "Housekeeping" }) {
+                blocks.append(Block(title: "Housekeeping", allocatedMinutes: 30))
+            }
+            if !blocks.contains(where: { $0.title == "Work" }) {
+                blocks.append(Block(title: "Work", allocatedMinutes: 120))
+            }
+
+            defaults.set(today, forKey: lastSeedKey)
+        }
+
+        func addBlock(title: String, allocatedMinutes: Int) {
+            let block = Block(title: title, allocatedMinutes: allocatedMinutes)
+            blocks.append(block)
+        }
+    }
+
+    struct Block: Identifiable {
+        let id = UUID()
+        var title: String
+        var allocatedMinutes: Int
+        var tasks: [TaskItem] = []
+        var startedAt: Date? = nil
+        var elapsedSeconds: Int = 0
+
+        mutating func start() { startedAt = Date() }
+        mutating func stop() {
+            if let startedAt { elapsedSeconds += Int(Date().timeIntervalSince(startedAt)) }
+            self.startedAt = nil
+        }
+        var isRunning: Bool { startedAt != nil }
+        var progress: Double {
+            let total = max(1, allocatedMinutes * 60)
+            let running = startedAt.map { elapsedSeconds + Int(Date().timeIntervalSince($0)) } ?? elapsedSeconds
+            return min(1.0, Double(running) / Double(total))
+        }
+    }
+
+    struct TaskItem: Identifiable {
+        let id = UUID()
+        var title: String
+        var done: Bool = false
+    }
+
+    private struct BlocksView: View {
+        @ObservedObject var store: BlocksStore
+        @State private var timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+        @State private var showingAdd = false
+        @State private var newTitle = ""
+        @State private var newMinutes = 50
+        @State private var selectedDate = Date()
+
+        var body: some View {
+            NavigationView {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        // Header
+                        HStack {
+                            Text("Blocks")
+                                .font(.system(size: 24, weight: .bold))
+                            Spacer()
+                            Button {
+                                showingAdd = true
+                    } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                        
+                        // Date Picker
+                        DatePickerView(selectedDate: $selectedDate, timeZone: TimeZone.current)
+                            .padding(.horizontal, 20)
+                        
+                        // Must DO's Block
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Must DO's")
+                                .font(.system(size: 18, weight: .semibold))
+                                .padding(.horizontal, 20)
+                            
+                            DefaultBlockRow(
+                                title: "Must DO's",
+                                subtitle: "Priority Tasks",
+                                gradient: LinearGradient(colors: [.red, .orange], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                tasks: $store.mustDoTasks
+                            )
+                            .padding(.horizontal, 20)
+                        }
+                        
+                        // Work Block
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Work")
+                                .font(.system(size: 18, weight: .semibold))
+                                .padding(.horizontal, 20)
+                            
+                            DefaultBlockRow(
+                                title: "Work",
+                                subtitle: "Professional Tasks",
+                                gradient: LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                tasks: $store.workTasks
+                            )
+                            .padding(.horizontal, 20)
+                        }
+                        
+                        // User Created Blocks
+                        if !store.blocks.isEmpty {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Your Blocks")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .padding(.horizontal, 20)
+                                
+                                ForEach($store.blocks) { $block in
+                                    BlockRow(block: $block)
+                                        .padding(.horizontal, 20)
+                                }
+                            }
+                        }
+                        
+                        Spacer(minLength: 100)
+                    }
+                }
+                .background(Color(uiColor: .systemGray6))
+            }
+            .sheet(isPresented: $showingAdd) {
+                NavigationView {
+                    Form {
+                        TextField("Title", text: $newTitle)
+                        Stepper(value: $newMinutes, in: 10...240, step: 5) {
+                            Text("Allocated: \(newMinutes) min")
+                        }
+                    }
+                    .navigationTitle("New Block")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showingAdd = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Add") {
+                                store.addBlock(title: newTitle.isEmpty ? "Untitled" : newTitle, allocatedMinutes: newMinutes)
+                                newTitle = ""; newMinutes = 50; showingAdd = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private struct DefaultBlockRow: View {
+        let title: String
+        let subtitle: String
+        let gradient: LinearGradient
+        @Binding var tasks: [TaskItem]
+        @State private var newInlineTask = ""
+        @State private var showDetail = false
+        @State private var allocatedMinutes = 30
+        @State private var isRunning = false
+        @State private var remainingSeconds = 0
+        @State private var timer: Timer?
+        @State private var startedAt: Date?
+        @State private var remainingBaselineAtStart: Int = 0
+        
+        private func addTask() {
+            guard !newInlineTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            tasks.append(TaskItem(title: newInlineTask.trimmingCharacters(in: .whitespacesAndNewlines)))
+            newInlineTask = ""
+        }
+        
+        private func startTimer() {
+            if !isRunning {
+                startedAt = Date()
+                // If resuming, continue from current remainingSeconds; otherwise start from full allocation
+                if remainingSeconds > 0 {
+                    remainingBaselineAtStart = remainingSeconds
+                } else {
+                    remainingBaselineAtStart = max(0, allocatedMinutes * 60)
+                    remainingSeconds = remainingBaselineAtStart
+                }
+                isRunning = true
+                updateRemainingFromStart()
+                timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+                    updateRemainingFromStart()
+                }
+            }
+        }
+        
+        private func stopTimer() {
+            isRunning = false
+            timer?.invalidate()
+            timer = nil
+            startedAt = nil
+        }
+        
+        private func updateRemainingFromStart() {
+            guard let startedAt else { return }
+            let elapsed = max(0, Int(Date().timeIntervalSince(startedAt)))
+            remainingSeconds = max(0, remainingBaselineAtStart - elapsed)
+            if remainingSeconds == 0 { stopTimer() }
+        }
+
+        private var progress: Double {
+            let totalSeconds = allocatedMinutes * 60
+            return totalSeconds > 0 ? Double(remainingSeconds) / Double(totalSeconds) : 0
+        }
+        
+        private var timeString: String {
+            let minutes = remainingSeconds / 60
+            let seconds = remainingSeconds % 60
+            return String(format: "%02d:%02d", minutes, seconds)
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                // Time allocation and start/stop controls
+                HStack(spacing: 8) {
+                    // Time allocation stepper
+                    HStack(spacing: 4) {
+                        Button("-") {
+                            if allocatedMinutes > 5 {
+                                allocatedMinutes -= 5
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 12))
+                        .frame(width: 24, height: 24)
+                        
+                        Text("\(allocatedMinutes)m")
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(minWidth: 30)
+                        
+                        Button("+") {
+                            if allocatedMinutes < 240 {
+                                allocatedMinutes += 5
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 12))
+                        .frame(width: 24, height: 24)
+                    }
+                    .background(Color.gray.opacity(0.1))
+                    .cornerRadius(8)
+                    
+                    // Start/Stop button
+                Button(isRunning ? "Stop" : (remainingSeconds > 0 ? "Resume" : "Start")) {
+                        if isRunning {
+                            stopTimer()
+                        } else {
+                            startTimer()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .font(.system(size: 12))
+                    .background(isRunning ? Color.red : Color.green)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                    
+                    Spacer()
+                    
+                    // Manage button
+                    Button("Manage") { showDetail = true }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 12))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+                )
+                
+                // Header with gradient background
+                ZStack(alignment: .bottomLeading) {
+                    gradient
+                        .frame(height: 120)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                    
+                    HStack(spacing: 8) {
+                        Text("\(tasks.count) items")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule().fill(Color.purple)
+                                    .shadow(color: Color.black.opacity(0.15), radius: 6, x: 0, y: 4)
+                            )
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.black.opacity(0.06), lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 4)
+
+                // Timer progress bar
+                if isRunning || remainingSeconds > 0 {
+                    VStack(spacing: 4) {
+                        HStack {
+                            Text("Time Remaining: \(timeString)")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                        }
+                        
+                        ProgressView(value: progress)
+                            .progressViewStyle(LinearProgressViewStyle(tint: isRunning ? .blue : .gray))
+                            .scaleEffect(x: 1, y: 2, anchor: .center)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.gray.opacity(0.1))
+                    )
+                }
+
+                // Tasks section
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(tasks.indices, id: \.self) { idx in
+                        HStack(spacing: 10) {
+                            Image(systemName: tasks[idx].done ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(tasks[idx].done ? .green : .secondary)
+                            Text(tasks[idx].title)
+                                .strikethrough(tasks[idx].done, color: .secondary)
+                                .foregroundStyle(tasks[idx].done ? .secondary : .primary)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { tasks[idx].done.toggle() }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("New task", text: $newInlineTask)
+                            .onSubmit {
+                                addTask()
+                            }
+                        Button("Add") {
+                            addTask()
+                        }
+                    }
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.05), radius: 6, x: 0, y: 3)
+                )
+            }
+            .padding(.vertical, 6)
+            .sheet(isPresented: $showDetail) {
+                DefaultBlockDetailView(title: title, tasks: $tasks)
+            }
+            .onDisappear {
+                stopTimer()
+            }
+            .onChange(of: allocatedMinutes) { _, _ in
+                if isRunning {
+                    // Preserve current remaining when allocation changes mid-run
+                    if let startedAt {
+                        let elapsed = max(0, Int(Date().timeIntervalSince(startedAt)))
+                        remainingBaselineAtStart = remainingSeconds + elapsed
+                    }
+                } else {
+                    // If paused, cap remaining to new total if needed
+                    remainingSeconds = min(remainingSeconds, max(0, allocatedMinutes * 60))
+                }
+            }
+        }
+    }
+
+    private struct DefaultBlockDetailView: View {
+        let title: String
+        @Binding var tasks: [TaskItem]
+        @State private var newTaskTitle = ""
+        @State private var editingTaskIndex: Int? = nil
+        @State private var editingTaskTitle = ""
+        
+        private func addTask() {
+            guard !newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            tasks.append(TaskItem(title: newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)))
+            newTaskTitle = ""
+        }
+        
+        private func deleteTask(at indexSet: IndexSet) {
+            tasks.remove(atOffsets: indexSet)
+        }
+        
+        private func startEditingTask(at index: Int) {
+            editingTaskIndex = index
+            editingTaskTitle = tasks[index].title
+        }
+        
+        private func saveEditingTask() {
+            guard let index = editingTaskIndex else { return }
+            if !editingTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                tasks[index].title = editingTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            editingTaskIndex = nil
+            editingTaskTitle = ""
+        }
+        
+        private func cancelEditingTask() {
+            editingTaskIndex = nil
+            editingTaskTitle = ""
+        }
+
+        var body: some View {
+            NavigationView {
+                List {
+                    Section(header: Text("Tasks")) {
+                        ForEach(tasks.indices, id: \.self) { idx in
+                            HStack(spacing: 10) {
+                                Image(systemName: tasks[idx].done ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(tasks[idx].done ? .green : .secondary)
+                                
+                                if editingTaskIndex == idx {
+                                    TextField("Task name", text: $editingTaskTitle)
+                                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                                        .onSubmit {
+                                            saveEditingTask()
+                                        }
+                                        .onChange(of: editingTaskTitle) { _, newValue in
+                                            // Auto-save when text changes and is not empty
+                                            if !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                                tasks[idx].title = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                                            }
+                                        }
+                                        .onTapGesture {
+                                            // Save when tapping outside the text field
+                                            saveEditingTask()
+                                        }
+                                } else {
+                                    Text(tasks[idx].title)
+                                        .strikethrough(tasks[idx].done, color: .secondary)
+                                        .foregroundStyle(tasks[idx].done ? .secondary : .primary)
+                                }
+                                
+                                Spacer()
+                                
+                                if editingTaskIndex == idx {
+                                    Button("Cancel") {
+                                        cancelEditingTask()
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .font(.system(size: 12))
+                                } else {
+                                    Button("Edit") {
+                                        startEditingTask(at: idx)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .font(.system(size: 12))
+                                }
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if editingTaskIndex != idx {
+                                    tasks[idx].done.toggle()
+                                }
+                            }
+                        }
+                        .onDelete(perform: deleteTask)
+                        
+                        HStack {
+                            TextField("New task", text: $newTaskTitle)
+                                .onSubmit {
+                                    addTask()
+                                }
+                            Button("Add") {
+                                addTask()
+                            }
+                        }
+                    }
+                }
+                .navigationTitle(title)
+            .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                    EditButton()
+                    }
+                }
+            }
+        }
+    }
+
+    private struct BlockRow: View {
+        @Binding var block: Block
+        @State private var showDetail = false
+        @State private var newInlineTask = ""
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(block.title)
+                        .font(.system(size: 16, weight: .semibold))
+                    Spacer()
+                    Text("\(block.allocatedMinutes)m")
+                        .foregroundColor(.secondary)
+                }
+
+                ProgressView(value: block.progress)
+                    .progressViewStyle(.linear)
+
+                HStack(spacing: 12) {
+                    Button(block.isRunning ? "Stop" : "Start") {
+                        if block.isRunning { block.stop() } else { block.start() }
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Spacer()
+                    Button("Manage") { showDetail = true }
+                        .buttonStyle(.bordered)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(block.tasks.indices, id: \.self) { idx in
+                        HStack(spacing: 10) {
+                            Image(systemName: block.tasks[idx].done ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(block.tasks[idx].done ? .green : .secondary)
+                            Text(block.tasks[idx].title)
+                                .strikethrough(block.tasks[idx].done, color: .secondary)
+                                .foregroundStyle(block.tasks[idx].done ? .secondary : .primary)
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { block.tasks[idx].done.toggle() }
+                    }
+
+                    HStack(spacing: 8) {
+                        TextField("New task", text: $newInlineTask)
+                        Button("Add") {
+                            guard !newInlineTask.isEmpty else { return }
+                            block.tasks.append(TaskItem(title: newInlineTask))
+                            newInlineTask = ""
+                        }
+                    }
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.05), radius: 6, x: 0, y: 3)
+                )
+            }
+            .padding(.vertical, 6)
+            .sheet(isPresented: $showDetail) {
+                BlockDetailView(block: $block)
+            }
+        }
+    }
+
+    private struct BlockDetailView: View {
+        @Binding var block: Block
+        @State private var newTaskTitle = ""
+
+        var body: some View {
+            NavigationView {
+                List {
+                    Section(header: Text("Tasks")) {
+                        ForEach($block.tasks) { $task in
+                            HStack {
+                                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                                    .foregroundColor(task.done ? .green : .secondary)
+                                Text(task.title)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { task.done.toggle() }
+                        }
+                        HStack {
+                            TextField("New task", text: $newTaskTitle)
+                            Button("Add") {
+                                guard !newTaskTitle.isEmpty else { return }
+                                block.tasks.append(TaskItem(title: newTaskTitle))
+                                newTaskTitle = ""
+                            }
+                        }
+                    }
+
+                    Section(header: Text("Time")) {
+                        Stepper(value: $block.allocatedMinutes, in: 10...240, step: 5) {
+                            Text("Allocated: \(block.allocatedMinutes) min")
+                        }
+                    }
+                }
+                .navigationTitle(block.title)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(block.isRunning ? "Stop" : "Start") {
+                            if block.isRunning { block.stop() } else { block.start() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            avatar
+            Spacer()
+            Text("ORDUS.")
+                .font(.system(size: 24, weight: .bold))
+            Spacer()
+            // Removed right-side sign in/out button; now handled in avatar menu
+            Color.clear.frame(width: 28, height: 28)
+        }
+        .padding(.horizontal, horizontalPadding)
+        .padding(.top, 8)
+    }
+
+    private var avatar: some View {
+        Button {
+            showingUserMenu = true
+        } label: {
+            ZStack {
+                Circle()
+                    .stroke(Color.black, lineWidth: 2)
+                    .frame(width: 28, height: 28)
+                Image(systemName: "person.fill")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+        }
+        .buttonStyle(.plain)
+        .confirmationDialog("Account", isPresented: $showingUserMenu, titleVisibility: .visible) {
+            Button("Select Time Zone") { showingTimeZoneSelector = true }
+            if authManager.isAuthenticated {
+                Button("Log Out", role: .destructive) { authManager.signOut() }
+            } else {
+                Button("Log In") { showingAuthSheet = true }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var statsCard: some View {
+        VStack(spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(spacing: 6) {
+                    Text("12")
+                        .font(.system(size: 20, weight: .semibold))
+                    Text("Blocks")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                stat(number: "8.5", label: "Rating")
+                Spacer()
+                stat(number: "4.2h", label: "Focused")
+            }
+            .padding(.top, 6)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.08), radius: 16, x: 0, y: 8)
+        )
+    }
+
+    private func stat(number: String, label: String) -> some View {
+        VStack(spacing: 6) {
+            Text(number)
+                .font(.system(size: 20, weight: .semibold))
+            Text(label)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func blocksSection(title: String, artworks: [Artwork]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                Rectangle()
+                    .fill(Color.cyan)
+                    .frame(width: 60, height: 3)
+                    .cornerRadius(1.5)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(artworks) { artwork in
+                        ArtworkCardView(artwork: artwork)
+                            .frame(width: 160)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private func artworksSection(title: String, artworks: [Artwork]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                Rectangle()
+                    .fill(Color.cyan)
+                    .frame(width: 60, height: 3)
+                    .cornerRadius(1.5)
+                    .offset(y: 6)
+                Spacer()
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16) {
+                ForEach(artworks) { artwork in
+                    ArtworkCardView(artwork: artwork)
+                }
+            }
+        }
+    }
+
+    private func articlesSection(title: String, articles: [Article]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                Rectangle()
+                    .fill(Color.cyan)
+                    .frame(width: 60, height: 3)
+                    .cornerRadius(1.5)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(articles) { article in
+                        ArticleCardView(article: article)
+                            .frame(width: 160)
+                            .onTapGesture { selectedArticle = article }
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    private var tabBar: some View {
+        HStack {
+            tabIcon(.exercise, systemName: "figure.run")
+            Spacer()
+            tabIcon(.grid, systemName: "square.grid.2x2")
+            Spacer()
+            tabIcon(.home, systemName: "house.fill")
+            Spacer()
+            tabIcon(.profile, systemName: "calendar")
+            Spacer()
+            tabIcon(.chat, systemName: "bubble.left.and.bubble.right")
+        }
+        .font(.system(size: 18, weight: .regular))
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 14)
+        .background(
+            Capsule(style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.08), radius: 16, x: 0, y: 8)
+        )
+        .padding(.horizontal, 24)
+        .padding(.bottom, 18)
+    }
+
+    private struct ExploreScreen: View {
+        @State private var showNotes = false
+        @State private var showPortals = false
+        @State private var showHistory = false
+        @State private var showBookmarks = false
+        @State private var showContent = false
+        @State private var showLearn = false
+        
+        var body: some View {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("Explore")
+                        .font(.system(size: 24, weight: .bold))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                    
+                    // AI Banner at top
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(LinearGradient(colors: [.black, .gray], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(height: 120)
+                        .overlay(
+                            HStack(spacing: 12) {
+                                Image(systemName: "brain.head.profile")
+                                    .font(.system(size: 32, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .shadow(color: Color.black.opacity(0.25), radius: 6, x: 0, y: 3)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Stara AI")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundColor(.white)
+                                    Text("Personal suggestions and insights")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(.white.opacity(0.85))
+                                }
+                                Spacer()
+                                Text("Coming Soon")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(Color.purple))
+                            }
+                            .padding(16)
+                        )
+                        .padding(.horizontal, 20)
+                        .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
+
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 16),
+                        GridItem(.flexible(), spacing: 16)
+                    ], spacing: 16) {
+                        miniAppTile(title: "Notes", systemName: "note.text", colors: [.indigo, .blue]) { showNotes = true }
+                        miniAppTile(title: "Learn", systemName: "book.fill", colors: [.teal, .cyan]) { showLearn = true }
+                        miniAppTile(title: "History", systemName: "clock.arrow.circlepath", colors: [.orange, .red]) { showHistory = true }
+                        miniAppTile(title: "Bookmarks", systemName: "bookmark.fill", colors: [.blue, .indigo]) { showBookmarks = true }
+                        miniAppTile(title: "Content", systemName: "chart.bar.fill", colors: [.green, .mint]) { showContent = true }
+                        miniAppTile(title: "Portals", systemName: "square.grid.3x3", colors: [.purple, .pink]) { showPortals = true }
+                    }
+                    .padding(.horizontal, 20)
+                    
+                    Spacer(minLength: 100)
+                }
+            }
+            .sheet(isPresented: $showNotes) { NotesView() }
+            .sheet(isPresented: $showPortals) { PortalsView() }
+            .sheet(isPresented: $showHistory) { HistoryView() }
+            .sheet(isPresented: $showBookmarks) { BookmarksView() }
+            .sheet(isPresented: $showContent) { ContentCameraView() }
+            .sheet(isPresented: $showLearn) { LearnView() }
+            .background(Color(uiColor: .systemGray6))
+        }
+        
+        private func miniAppTile(title: String, systemName: String, colors: [Color], action: @escaping () -> Void) -> some View {
+            Button(action: action) {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(height: 120)
+                    .overlay(
+                        VStack(spacing: 8) {
+                            Image(systemName: systemName)
+                                .font(.system(size: 28, weight: .semibold))
+                                .foregroundColor(.white)
+                                .shadow(color: Color.black.opacity(0.2), radius: 4, x: 0, y: 2)
+                            Text(title)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
+                    )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func tabIcon(_ tab: BottomTab, systemName: String) -> some View {
+        Image(systemName: systemName)
+            .symbolVariant(selectedTab == tab ? .fill : .none)
+            .foregroundStyle(selectedTab == tab ? Color.primary : Color.secondary)
+            .onTapGesture { withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) { selectedTab = tab } }
+    }
+}
+
+private struct ExerciseView: View {
+    @State private var minutes: Int = 0
+    @State private var type: String = "Run"
+    @State private var notes: String = ""
+    
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Today")) {
+                    Stepper(value: $minutes, in: 0...300, step: 5) {
+                        Text("Minutes: \(minutes)")
+                    }
+                    TextField("Type (Run, Walk, Gym)", text: $type)
+                }
+                Section(header: Text("Notes")) {
+                    TextField("How did it go?", text: $notes, axis: .vertical)
+                        .lineLimit(3, reservesSpace: true)
+                }
+                Section {
+                    Button("Save Session") { /* Hook up storage later */ }
+                }
+            }
+            .navigationTitle("Exercise")
+        }
+    }
+}
+
+private struct NotesView: View {
+    @State private var text: String = ""
+    var body: some View {
+        NavigationView {
+            TextEditor(text: $text)
+                .padding()
+                .navigationTitle("Notes")
+        }
+    }
+}
+
+private struct PortalsView: View {
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text("Portals")) {
+                    Text("To be configured")
+                        .foregroundColor(.secondary)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Portals")
+        }
+    }
+}
+
+private struct HistoryView: View {
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text("Recent Activity")) {
+                    Text("No recent activity")
+                        .foregroundColor(.secondary)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("History")
+        }
+    }
+}
+
+private struct BookmarksView: View {
+    var body: some View {
+        NavigationView {
+            List {
+                Section(header: Text("Saved Items")) {
+                    Text("No bookmarks yet")
+                        .foregroundColor(.secondary)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Bookmarks")
+        }
+    }
+}
+
+private struct LearnView: View {
+    @State private var selectedCategory: LearnCategory = .all
+    @State private var searchText = ""
+    
+    private let learnCategories: [LearnCategory] = [.all, .productivity, .creativity, .focus, .habits]
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Header with title and search bar
+                HStack(spacing: 12) {
+                    Text("Learn")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.primary)
+                    
+                    Spacer()
+                    
+                    SearchBar(text: $searchText)
+                        .frame(maxWidth: 200)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
+                .padding(.bottom, 20)
+                
+                // Category filter
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(learnCategories, id: \.self) { category in
+                            CategoryButton(
+                                title: category.displayName,
+                                isSelected: selectedCategory == category,
+                                action: { selectedCategory = category }
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .padding(.bottom, 16)
+                
+                // Content - Uniform grid layout
+                ScrollView {
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 12),
+                        GridItem(.flexible(), spacing: 12)
+                    ], spacing: 16) {
+                        ForEach(filteredArticles) { article in
+                            CompactArticleCard(article: article)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 100)
+                }
+            }
+            .background(Color(uiColor: .systemGray6))
+        }
+    }
+    
+    private var filteredArticles: [LearnArticle] {
+        let articles = LearnArticle.sampleArticles
+        
+        var filtered = articles
+        
+        // Filter by category
+        if selectedCategory != .all {
+            filtered = filtered.filter { $0.category == selectedCategory }
+        }
+        
+        // Filter by search text
+        if !searchText.isEmpty {
+            filtered = filtered.filter { article in
+                article.title.localizedCaseInsensitiveContains(searchText) ||
+                article.subtitle.localizedCaseInsensitiveContains(searchText) ||
+                article.tags.contains { $0.localizedCaseInsensitiveContains(searchText) }
+            }
+        }
+        
+        return filtered
+    }
+}
+
+private enum LearnCategory: CaseIterable {
+    case all, productivity, creativity, focus, habits
+    
+    var displayName: String {
+        switch self {
+        case .all: return "All"
+        case .productivity: return "Productivity"
+        case .creativity: return "Creativity"
+        case .focus: return "Focus"
+        case .habits: return "Habits"
+        }
+    }
+}
+
+private struct CategoryButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(isSelected ? .white : .primary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(isSelected ? Color.blue : Color.white)
+                        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct LearnArticle: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String
+    let readTime: String
+    let category: LearnCategory
+    let tags: [String]
+    let gradient: LinearGradient
+    let content: String
+    
+    static let sampleArticles: [LearnArticle] = [
+        LearnArticle(
+            title: "5 Habits to Unlock Creativity",
+            subtitle: "Practical ways to spark ideas daily",
+            readTime: "6 min read",
+            category: .creativity,
+            tags: ["creativity", "habits", "ideas"],
+            gradient: LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing),
+            content: "Discover five actionable habits to consistently generate creative ideas: morning mind-dumps, constraint sprints, remix sessions, mindful walks, and daily ship rituals. Each habit includes a 10-minute starter exercise you can apply today."
+        ),
+        LearnArticle(
+            title: "Beat Procrastination with 10-Minute Wins",
+            subtitle: "A micro-commitment framework",
+            readTime: "4 min read",
+            category: .productivity,
+            tags: ["productivity", "procrastination", "habits"],
+            gradient: LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+            content: "Use the 10-minute win to break inertia. Learn how to define a smallest next step, set a visible timer, remove friction, and reward closure so momentum compounds throughout your day."
+        ),
+        LearnArticle(
+            title: "Focus Stacks: Manage Energy, Not Time",
+            subtitle: "Design deep-work blocks",
+            readTime: "8 min read",
+            category: .focus,
+            tags: ["focus", "deep work", "energy"],
+            gradient: LinearGradient(colors: [.mint, .teal], startPoint: .topLeading, endPoint: .bottomTrailing),
+            content: "Structure your day into focus stacks: 50 minutes deep work + 10 minutes reset. We cover environment priming, attention cues, and reflection prompts that keep you in flow."
+        ),
+        LearnArticle(
+            title: "Build Confidence Through Reps",
+            subtitle: "Volume > perfection",
+            readTime: "5 min read",
+            category: .habits,
+            tags: ["confidence", "practice", "growth"],
+            gradient: LinearGradient(colors: [.indigo, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing),
+            content: "Confidence is a byproduct of repeated exposure. Learn a simple weekly plan to rack up deliberate practice reps with tight feedback loops and low stakes."
+        ),
+        LearnArticle(
+            title: "The Pomodoro Technique Reimagined",
+            subtitle: "Beyond 25-minute blocks",
+            readTime: "7 min read",
+            category: .productivity,
+            tags: ["pomodoro", "time management", "focus"],
+            gradient: LinearGradient(colors: [.red, .orange], startPoint: .topLeading, endPoint: .bottomTrailing),
+            content: "Explore advanced Pomodoro strategies: variable intervals, energy-based timing, and recovery protocols that adapt to your natural rhythms and task complexity."
+        ),
+        LearnArticle(
+            title: "Creative Constraints That Liberate",
+            subtitle: "Limitations as innovation catalysts",
+            readTime: "6 min read",
+            category: .creativity,
+            tags: ["constraints", "innovation", "creative process"],
+            gradient: LinearGradient(colors: [.purple, .pink], startPoint: .topLeading, endPoint: .bottomTrailing),
+            content: "Learn how artificial constraints can actually boost creativity. Discover frameworks for setting productive limitations that force innovative thinking and breakthrough solutions."
+        )
+    ]
+}
+
+private struct FeaturedArticleCard: View {
+    let article: LearnArticle
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Large image/gradient header
+            ZStack(alignment: .bottomLeading) {
+                article.gradient
+                    .frame(height: 200)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                
+                // Gradient overlay for better text readability
+                LinearGradient(
+                    colors: [Color.clear, Color.black.opacity(0.6)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 200)
+                
+                VStack(alignment: .leading, spacing: 8) {
+                    // Category badge
+                    Text(article.category.displayName.uppercased())
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(Color.white.opacity(0.2))
+                        )
+                    
+                    Text(article.title)
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+                    
+                    Text(article.subtitle)
+                        .font(.system(size: 16))
+                        .foregroundColor(.white.opacity(0.9))
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                    
+                    HStack {
+                        Text(article.readTime)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.white.opacity(0.8))
+                        
+                        Spacer()
+                        
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .padding(20)
+            }
+        }
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Color.black.opacity(0.1), radius: 12, x: 0, y: 6)
+    }
+}
+
+private struct CompactArticleCard: View {
+    let article: LearnArticle
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Image/gradient header
+            ZStack(alignment: .topTrailing) {
+                article.gradient
+                    .frame(height: 120)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                
+                // Category badge
+                Text(article.category.displayName.uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(Color.black.opacity(0.3))
+                    )
+                    .padding(8)
+            }
+            
+            // Content
+            VStack(alignment: .leading, spacing: 8) {
+                Text(article.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                Text(article.subtitle)
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                HStack {
+                    Text(article.readTime)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.blue)
+                    
+                    Spacer()
+                    
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.blue)
+                }
+            }
+            .padding(12)
+        }
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: Color.black.opacity(0.08), radius: 8, x: 0, y: 4)
+    }
+}
+
+private struct ContentCameraView: View {
+    @State private var selectedTab: ContentTab = .stats
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Top Navigation Tiles
+                HStack(spacing: 12) {
+                    ContentTabButton(title: "Stats", icon: "chart.bar.fill", isSelected: selectedTab == .stats) {
+                        selectedTab = .stats
+                    }
+                    ContentTabButton(title: "Plan", icon: "calendar.badge.plus", isSelected: selectedTab == .plan) {
+                        selectedTab = .plan
+                    }
+                    ContentTabButton(title: "Connect", icon: "link", isSelected: selectedTab == .connect) {
+                        selectedTab = .connect
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 20)
+                
+                // Content based on selected tab
+                ScrollView {
+                    switch selectedTab {
+                    case .stats:
+                        StatsView()
+                    case .plan:
+                        PlanView()
+                    case .connect:
+                        ConnectView()
+                    }
+                }
+            }
+            .background(Color(uiColor: .systemGray6))
+            .navigationTitle("Content")
+        }
+    }
+}
+
+private enum ContentTab {
+    case stats, plan, connect
+}
+
+private struct ContentTabButton: View {
+    let title: String
+    let icon: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .medium))
+                Text(title)
+                    .font(.system(size: 16, weight: .medium))
+            }
+            .foregroundColor(isSelected ? .white : .primary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(isSelected ? Color.blue : Color.white)
+                    .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct StatsView: View {
+    var body: some View {
+        VStack(spacing: 24) {
+            // Key Metrics Cards (like the dashboard image)
+            LazyVGrid(columns: [
+                GridItem(.flexible()),
+                GridItem(.flexible())
+            ], spacing: 16) {
+                KPICard(title: "Views", value: "7,265", change: "+11.01%", isPositive: true, color: .blue)
+                KPICard(title: "Visits", value: "3,671", change: "-0.03%", isPositive: false, color: .gray)
+                KPICard(title: "New Users", value: "256", change: "+15.03%", isPositive: true, color: .blue)
+                KPICard(title: "Active Users", value: "2,318", change: "+6.08%", isPositive: true, color: .gray)
+            }
+            .padding(.horizontal, 20)
+            
+            // Users Chart Section
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("Users")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    Spacer()
+                    HStack(spacing: 8) {
+                        Text("Week")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Image(systemName: "chevron.down")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.gray.opacity(0.1))
+                    )
+                }
+                
+                // Mock line chart area
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.white)
+                    .frame(height: 200)
+                    .overlay(
+                        VStack {
+                            Text("📈")
+                                .font(.system(size: 40))
+                            Text("User Growth Chart")
+                                .font(.headline)
+                                .foregroundColor(.secondary)
+                            Text("Jan - Jun 2025")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    )
+                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 4)
+            }
+            .padding(.horizontal, 20)
+            
+            // Device Traffic Section
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Device Traffic")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                
+                VStack(spacing: 12) {
+                    TrafficBar(label: "Android", value: 243, maxValue: 243, color: .blue)
+                    TrafficBar(label: "iOS", value: 180, maxValue: 243, color: .gray)
+                    TrafficBar(label: "Windows", value: 150, maxValue: 243, color: .gray)
+                    TrafficBar(label: "Mac", value: 120, maxValue: 243, color: .gray)
+                    TrafficBar(label: "Linux", value: 80, maxValue: 243, color: .gray)
+                    TrafficBar(label: "Other", value: 60, maxValue: 243, color: .gray)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 4)
+            )
+            .padding(.horizontal, 20)
+            
+            Spacer(minLength: 100)
+        }
+    }
+}
+
+private struct KPICard: View {
+    let title: String
+    let value: String
+    let change: String
+    let isPositive: Bool
+    let color: Color
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Image(systemName: isPositive ? "arrow.up.right" : "arrow.down.right")
+                    .font(.caption)
+                    .foregroundColor(isPositive ? .green : .red)
+            }
+            
+            Text(value)
+                .font(.title2)
+                .fontWeight(.bold)
+            
+            Text(change)
+                .font(.caption)
+                .foregroundColor(isPositive ? .green : .red)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(color.opacity(0.1))
+        )
+    }
+}
+
+private struct TrafficBar: View {
+    let label: String
+    let value: Int
+    let maxValue: Int
+    let color: Color
+    
+    private var percentage: Double {
+        Double(value) / Double(maxValue)
+    }
+    
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 14))
+                .frame(width: 60, alignment: .leading)
+            
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.gray.opacity(0.2))
+                        .frame(height: 8)
+                    
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(color)
+                        .frame(width: geometry.size.width * percentage, height: 8)
+                }
+            }
+            .frame(height: 8)
+            
+            Text("\(value)K")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(width: 40, alignment: .trailing)
+        }
+    }
+}
+
+private struct PlanView: View {
+    @State private var projects: [SimpleProject] = [
+        SimpleProject(title: "Project #1", description: "Your first project - tap to add notes", color: .blue),
+        SimpleProject(title: "Project #2", description: "Your second project - tap to add notes", color: .purple),
+        SimpleProject(title: "Project #3", description: "Your third project - tap to add notes", color: .orange)
+    ]
+    @State private var showingAddProject = false
+    @State private var newProjectTitle = ""
+    @State private var newProjectDescription = ""
+    @State private var selectedProjectColor: Color = .blue
+    @State private var selectedProject: SimpleProject?
+    
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Image(systemName: "calendar.badge.plus")
+                        .font(.system(size: 20))
+                        .foregroundColor(.blue)
+                    Text("Planning")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    
+                    Spacer()
+                    
+                    Button {
+                        showingAddProject = true
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(.blue)
+                    }
+                }
+                
+                VStack(spacing: 12) {
+                    ForEach(projects.indices, id: \.self) { index in
+                        Button {
+                            selectedProject = projects[index]
+                        } label: {
+                            PlanningCard(
+                                title: projects[index].title,
+                                subtitle: projects[index].description,
+                                color: projects[index].color,
+                                notesPreview: getNotesPreviewForProject(projects[index].title)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 4)
+            )
+            .padding(.horizontal, 20)
+            
+            Spacer(minLength: 100)
+        }
+        .sheet(isPresented: $showingAddProject) {
+            AddProjectView(
+                title: $newProjectTitle,
+                description: $newProjectDescription,
+                color: $selectedProjectColor,
+                onSave: {
+                    let newProject = SimpleProject(
+                        title: newProjectTitle,
+                        description: newProjectDescription,
+                        color: selectedProjectColor
+                    )
+                    projects.append(newProject)
+                    newProjectTitle = ""
+                    newProjectDescription = ""
+                    selectedProjectColor = .blue
+                    showingAddProject = false
+                },
+                onCancel: {
+                    newProjectTitle = ""
+                    newProjectDescription = ""
+                    selectedProjectColor = .blue
+                    showingAddProject = false
+                }
+            )
+        }
+        .sheet(item: $selectedProject) { project in
+            ProjectNotesView(project: project)
+        }
+    }
+    
+    private func getNotesPreviewForProject(_ projectTitle: String) -> String {
+        let notes = UserDefaults.standard.string(forKey: "notes_\(projectTitle)") ?? ""
+        if notes.isEmpty {
+            return "No notes yet"
+        }
+        
+        // Get first 50 characters and add ellipsis if longer
+        let preview = String(notes.prefix(50))
+        return notes.count > 50 ? preview + "..." : preview
+    }
+}
+
+private struct SimpleProject: Identifiable {
+    let id = UUID()
+    let title: String
+    let description: String
+    let color: Color
+}
+
+private struct ProjectNotesView: View {
+    let project: SimpleProject
+    @State private var notes: String = ""
+    @State private var projectName: String = ""
+    @State private var isEditingNotes = false
+    @State private var isEditingName = false
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Header with project info
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Circle()
+                                .fill(project.color)
+                                .frame(width: 12, height: 12)
+                            
+                            if isEditingName {
+                                TextField("Project Name", text: $projectName)
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                                    .onSubmit {
+                                        isEditingName = false
+                                        saveProjectName(project.title, newName: projectName)
+                                    }
+                            } else {
+                                Button {
+                                    isEditingName = true
+                                } label: {
+                                    Text(projectName.isEmpty ? project.title : projectName)
+                                        .font(.title2)
+                                        .fontWeight(.bold)
+                                        .foregroundColor(.primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            
+                            Spacer()
+                        }
+                        
+                        Text(project.description)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding()
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(project.color.opacity(0.1))
+                    )
+                    
+                    // Notes section
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack {
+                            Text("Your Notes")
+                                .font(.headline)
+                                .fontWeight(.semibold)
+                            
+                            Spacer()
+                            
+                            Button(isEditingNotes ? "Done" : "Edit") {
+                                isEditingNotes.toggle()
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.system(size: 14))
+                        }
+                        
+                        if isEditingNotes {
+                            TextEditor(text: $notes)
+                                .font(.system(size: 16))
+                                .padding(12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(Color.white)
+                                        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+                                )
+                                .frame(minHeight: 300)
+                        } else {
+                            if notes.isEmpty {
+                                VStack(spacing: 16) {
+                                    Image(systemName: "note.text")
+                                        .font(.system(size: 40))
+                                        .foregroundColor(.gray)
+                                    
+                                    Text("No notes yet")
+                                        .font(.headline)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Text("Tap 'Edit' to start writing your ideas and thoughts about this project.")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal)
+                                }
+                                .padding(.vertical, 40)
+                            } else {
+                                Text(notes)
+                                    .font(.system(size: 16))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding()
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .fill(Color.white)
+                                            .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+                                    )
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color.white)
+                            .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 4)
+                    )
+                }
+                .padding()
+            }
+            .background(Color(uiColor: .systemGray6))
+            .navigationTitle("Project Notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear {
+            // Load any existing notes and project name for this project
+            notes = getNotesForProject(project.title)
+            projectName = getProjectName(project.title)
+        }
+        .onDisappear {
+            // Save notes and project name when leaving
+            saveNotesForProject(project.title, notes: notes)
+            if !projectName.isEmpty {
+                saveProjectName(project.title, newName: projectName)
+            }
+        }
+    }
+    
+    private func getNotesForProject(_ projectTitle: String) -> String {
+        // In a real app, this would load from UserDefaults, Core Data, or another storage solution
+        return UserDefaults.standard.string(forKey: "notes_\(projectTitle)") ?? ""
+    }
+    
+    private func saveNotesForProject(_ projectTitle: String, notes: String) {
+        // In a real app, this would save to persistent storage
+        UserDefaults.standard.set(notes, forKey: "notes_\(projectTitle)")
+    }
+    
+    private func getProjectName(_ projectTitle: String) -> String {
+        // Load custom project name if it exists, otherwise use default
+        return UserDefaults.standard.string(forKey: "name_\(projectTitle)") ?? ""
+    }
+    
+    private func saveProjectName(_ projectTitle: String, newName: String) {
+        // Save custom project name
+        UserDefaults.standard.set(newName, forKey: "name_\(projectTitle)")
+    }
+}
+
+
+private struct AddProjectView: View {
+    @Binding var title: String
+    @Binding var description: String
+    @Binding var color: Color
+    let onSave: () -> Void
+    let onCancel: () -> Void
+    
+    private let availableColors: [Color] = [.blue, .purple, .orange, .green, .red, .pink, .indigo, .mint]
+    
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("Project Details")) {
+                    TextField("Project Title", text: $title)
+                    TextField("Description", text: $description)
+                }
+                
+                Section(header: Text("Color")) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 16) {
+                        ForEach(availableColors, id: \.self) { projectColor in
+                            Circle()
+                                .fill(projectColor)
+                                .frame(width: 40, height: 40)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.black, lineWidth: color == projectColor ? 3 : 0)
+                                )
+                                .onTapGesture {
+                                    color = projectColor
+                                }
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+            .navigationTitle("New Project")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: onSave)
+                        .disabled(title.isEmpty)
+                }
+            }
+        }
+    }
+    
+}
+
+private struct ConnectView: View {
+    @State private var socialConnections: [SocialPlatform] = [
+        SocialPlatform(name: "Instagram", icon: "camera.fill", color: .pink, isConnected: true, views: "12.5K", followers: "2.3K", engagement: "4.2%"),
+        SocialPlatform(name: "Facebook", icon: "person.2.fill", color: .blue, isConnected: false, views: "0", followers: "0", engagement: "0%"),
+        SocialPlatform(name: "X (Twitter)", icon: "bird.fill", color: .black, isConnected: true, views: "8.7K", followers: "1.1K", engagement: "3.8%"),
+        SocialPlatform(name: "TikTok", icon: "music.note", color: .black, isConnected: true, views: "45.2K", followers: "5.8K", engagement: "6.1%")
+    ]
+    
+    var body: some View {
+        VStack(spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Image(systemName: "link")
+                        .font(.system(size: 20))
+                        .foregroundColor(.blue)
+                    Text("Connect Your Socials")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                }
+                
+                VStack(spacing: 16) {
+                    ForEach(socialConnections.indices, id: \.self) { index in
+                        SocialConnectCard(
+                            platform: socialConnections[index],
+                            onToggle: {
+                                socialConnections[index].isConnected.toggle()
+                            }
+                        )
+                    }
+                }
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 4)
+            )
+            .padding(.horizontal, 20)
+            
+            // Summary Stats
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Social Media Summary")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                
+                LazyVGrid(columns: [
+                    GridItem(.flexible()),
+                    GridItem(.flexible())
+                ], spacing: 16) {
+                    SummaryCard(title: "Total Views", value: "66.4K", icon: "eye.fill", color: .blue)
+                    SummaryCard(title: "Total Followers", value: "9.2K", icon: "person.2.fill", color: .green)
+                    SummaryCard(title: "Avg Engagement", value: "4.7%", icon: "heart.fill", color: .red)
+                    SummaryCard(title: "Connected", value: "3/4", icon: "checkmark.circle.fill", color: .orange)
+                }
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 4)
+            )
+            .padding(.horizontal, 20)
+            
+            Spacer(minLength: 100)
+        }
+    }
+}
+
+private struct SocialPlatform {
+    let name: String
+    let icon: String
+    let color: Color
+    var isConnected: Bool
+    let views: String
+    let followers: String
+    let engagement: String
+}
+
+private struct SocialConnectCard: View {
+    let platform: SocialPlatform
+    let onToggle: () -> Void
+    
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: platform.icon)
+                    .font(.system(size: 20))
+                    .foregroundColor(platform.color)
+                    .frame(width: 30)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(platform.name)
+                        .font(.system(size: 16, weight: .semibold))
+                    Text(platform.isConnected ? "Connected" : "Not connected")
+                        .font(.system(size: 14))
+                        .foregroundColor(platform.isConnected ? .green : .secondary)
+                }
+                
+                Spacer()
+                
+                Button(platform.isConnected ? "Disconnect" : "Connect") {
+                    onToggle()
+                }
+                .buttonStyle(.bordered)
+                .font(.system(size: 14))
+                .foregroundColor(platform.isConnected ? .red : .blue)
+            }
+            
+            if platform.isConnected {
+                HStack(spacing: 20) {
+                    MetricItem(label: "Views", value: platform.views, color: .blue)
+                    MetricItem(label: "Followers", value: platform.followers, color: .green)
+                    MetricItem(label: "Engagement", value: platform.engagement, color: .orange)
+                }
+                .padding(.top, 8)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.gray.opacity(0.05))
+                )
+            }
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(platform.isConnected ? platform.color.opacity(0.05) : Color.gray.opacity(0.05))
+        )
+    }
+}
+
+private struct MetricItem: View {
+    let label: String
+    let value: String
+    let color: Color
+    
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(color)
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundColor(.secondary)
+        }
+    }
+}
+
+private struct SummaryCard: View {
+    let title: String
+    let value: String
+    let icon: String
+    let color: Color
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 20))
+                .foregroundColor(color)
+            
+            Text(value)
+                .font(.title2)
+                .fontWeight(.bold)
+            
+            Text(title)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(color.opacity(0.1))
+        )
+    }
+}
+
+
+private struct StatCard: View {
+    let title: String
+    let value: String
+    let icon: String
+    let color: Color
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 24))
+                .foregroundColor(color)
+            
+            Text(value)
+                .font(.title2)
+                .fontWeight(.bold)
+            
+            Text(title)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(color.opacity(0.1))
+        )
+    }
+}
+
+private struct PlanningCard: View {
+    let title: String
+    let subtitle: String
+    let color: Color
+    let notesPreview: String
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 12, height: 12)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                    Text(subtitle)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+            
+            // Notes preview
+            HStack {
+                Text(notesPreview)
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .italic()
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                
+                Spacer()
+            }
+            .padding(.leading, 24) // Align with the text above
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.gray.opacity(0.05))
+        )
+    }
+}
+
+private struct Artwork: Identifiable {
+    let id = UUID()
+    let title: String
+    let author: String
+    let priceLabel: String
+    let imageName: String
+    let gradient: LinearGradient
+}
+
+private struct ArtworkCardView: View {
+    let artwork: Artwork
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if UIImage(named: artwork.imageName) != nil {
+                        Image(artwork.imageName)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        artwork.gradient
+                    }
+                }
+                .frame(height: 120)
+                .frame(maxWidth: .infinity)
+                .clipped()
+
+                HStack(spacing: 8) {
+                    pricePill(artwork.priceLabel)
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.black.opacity(0.06), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 4)
+
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(artwork.title)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(artwork.author)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func pricePill(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                Capsule().fill(Color.purple)
+                    .shadow(color: Color.black.opacity(0.15), radius: 6, x: 0, y: 4)
+            )
+    }
+}
+
+private struct Article: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String
+    let readTime: String
+    let imageName: String
+    let gradient: LinearGradient
+    let body: String
+}
+
+private struct ArticleCardView: View {
+    let article: Article
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if UIImage(named: article.imageName) != nil {
+                        Image(article.imageName)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        article.gradient
+                    }
+                }
+                .frame(height: 100)
+                .frame(maxWidth: .infinity)
+                .clipped()
+
+                HStack(spacing: 8) {
+                    Text(article.readTime)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.purple))
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.black.opacity(0.06), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 4)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(article.title)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(article.subtitle)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+        }
+    }
+}
+
+private struct ArticleDetailView: View {
+    let article: Article
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if UIImage(named: article.imageName) != nil {
+                        Image(article.imageName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(height: 200)
+                            .clipped()
+                            .cornerRadius(16)
+                    } else {
+                        article.gradient
+                            .frame(height: 200)
+                            .cornerRadius(16)
+                    }
+
+                    Text(article.title)
+                        .font(.system(size: 22, weight: .bold))
+                    Text(article.subtitle)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                    Text(article.body)
+                        .font(.system(size: 16))
+                        .foregroundColor(.primary)
+                }
+                .padding(20)
+            }
+            .navigationTitle("Learn")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+private enum BottomTab {
+    case grid, exercise, home, chat, profile
+}
+
+private struct PlaceholderView: View {
+    let title: String
+    var body: some View {
+        VStack(spacing: 12) {
+            Spacer(minLength: 40)
+            Text(title)
+                .font(.system(size: 22, weight: .semibold))
+            Text("Coming soon")
+                .foregroundColor(.secondary)
+            Spacer()
+        }
+    }
+}
+
+// MARK: - Sample Data (replace image names with your assets to match the screenshot exactly)
+
+private let sampleMyWork: [Artwork] = [
+    Artwork(
+        title: "Must DO's",
+        author: "Priority Tasks",
+        priceLabel: "3 items",
+        imageName: "mywork_1", // Replace with your asset name
+        gradient: LinearGradient(colors: [.red, .orange], startPoint: .topLeading, endPoint: .bottomTrailing)
+    ),
+    Artwork(
+        title: "Work",
+        author: "Professional Tasks",
+        priceLabel: "5 items",
+        imageName: "mywork_2", // Replace with your asset name
+        gradient: LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+    )
+]
+
+private let sampleLiked: [Artwork] = [
+    Artwork(
+        title: "The Unkown",
+        author: "iamjackrider",
+        priceLabel: "ETH 12.25",
+        imageName: "liked_1", // Replace with your asset name
+        gradient: LinearGradient(colors: [.gray.opacity(0.6), .black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    ),
+    Artwork(
+        title: "The Unkown",
+        author: "iamjackrider",
+        priceLabel: "ETH 12.25",
+        imageName: "liked_2", // Replace with your asset name
+        gradient: LinearGradient(colors: [.red, .yellow], startPoint: .topLeading, endPoint: .bottomTrailing)
+    )
+]
+
+private let sampleArticles: [Article] = [
+    Article(
+        title: "5 Habits to Unlock Creativity",
+        subtitle: "Practical ways to spark ideas daily",
+        readTime: "6 min read",
+        imageName: "learn_1",
+        gradient: LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing),
+        body: "Discover five actionable habits to consistently generate creative ideas: morning mind-dumps, constraint sprints, remix sessions, mindful walks, and daily ship rituals. Each habit includes a 10-minute starter exercise you can apply today."
+    ),
+    Article(
+        title: "Beat Procrastination with 10-Minute Wins",
+        subtitle: "A micro-commitment framework",
+        readTime: "4 min read",
+        imageName: "learn_2",
+        gradient: LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+        body: "Use the 10-minute win to break inertia. Learn how to define a smallest next step, set a visible timer, remove friction, and reward closure so momentum compounds throughout your day."
+    ),
+    Article(
+        title: "Focus Stacks: Manage Energy, Not Time",
+        subtitle: "Design deep-work blocks",
+        readTime: "8 min read",
+        imageName: "learn_3",
+        gradient: LinearGradient(colors: [.mint, .teal], startPoint: .topLeading, endPoint: .bottomTrailing),
+        body: "Structure your day into focus stacks: 50 minutes deep work + 10 minutes reset. We cover environment priming, attention cues, and reflection prompts that keep you in flow."
+    ),
+    Article(
+        title: "Build Confidence Through Reps",
+        subtitle: "Volume > perfection",
+        readTime: "5 min read",
+        imageName: "learn_4",
+        gradient: LinearGradient(colors: [.indigo, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing),
+        body: "Confidence is a byproduct of repeated exposure. Learn a simple weekly plan to rack up deliberate practice reps with tight feedback loops and low stakes."
+    )
+]
+
+// MARK: - Date Picker
+private struct DatePickerView: View {
+    @Binding var selectedDate: Date
+    let timeZone: TimeZone
+    @State private var currentWeek: [Date] = []
+    
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(currentWeek, id: \.self) { date in
+                    DateCard(
+                        date: date,
+                        isSelected: Calendar.current.isDate(date, inSameDayAs: selectedDate),
+                        onTap: { selectedDate = date },
+                        timeZone: timeZone
+                    )
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .onAppear {
+            generateCurrentWeek()
+        }
+        .onChange(of: timeZone) { _, _ in
+            generateCurrentWeek()
+        }
+    }
+    
+    private func generateCurrentWeek() {
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        
+        let today = Date()
+        let startOfWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        
+        currentWeek = (0..<7).compactMap { dayOffset in
+            calendar.date(byAdding: .day, value: dayOffset, to: startOfWeek)
+        }
+    }
+}
+
+private struct DateCard: View {
+    let date: Date
+    let isSelected: Bool
+    let onTap: () -> Void
+    let timeZone: TimeZone
+    
+    private var dayNumber: String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "d"
+        return formatter.string(from: date)
+    }
+    
+    private var dayName: String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "EEE"
+        return formatter.string(from: date)
+    }
+    
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 4) {
+                // Colored top bar
+                Rectangle()
+                    .fill(isSelected ? Color.blue : Color.gray.opacity(0.3))
+                    .frame(height: 4)
+                    .frame(maxWidth: .infinity)
+                
+                // Day content
+                VStack(spacing: 2) {
+                    Text(dayNumber)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(isSelected ? .blue : .primary)
+                    
+                    Text(dayName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(isSelected ? .blue : .secondary)
+                }
+                .padding(.vertical, 8)
+            }
+            .frame(width: 50)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white)
+                    .shadow(
+                        color: isSelected ? Color.blue.opacity(0.2) : Color.black.opacity(0.05),
+                        radius: isSelected ? 8 : 4,
+                        x: 0,
+                        y: isSelected ? 4 : 2
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+private struct TimeZoneSelectorView: View {
+    @Binding var selectedTimeZone: TimeZone
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+    
+    private let popularTimeZones: [TimeZone] = [
+        TimeZone(identifier: "America/New_York")!,
+        TimeZone(identifier: "America/Chicago")!,
+        TimeZone(identifier: "America/Denver")!,
+        TimeZone(identifier: "America/Los_Angeles")!,
+        TimeZone(identifier: "Europe/London")!,
+        TimeZone(identifier: "Europe/Paris")!,
+        TimeZone(identifier: "Asia/Tokyo")!,
+        TimeZone(identifier: "Asia/Shanghai")!,
+        TimeZone(identifier: "Australia/Sydney")!,
+        TimeZone(identifier: "Pacific/Auckland")!
+    ]
+    
+    private var filteredTimeZones: [TimeZone] {
+        if searchText.isEmpty {
+            return popularTimeZones
+        } else {
+            return TimeZone.knownTimeZoneIdentifiers.compactMap { identifier in
+                TimeZone(identifier: identifier)
+            }.filter { timeZone in
+                timeZone.identifier.localizedCaseInsensitiveContains(searchText) ||
+                timeZone.localizedName(for: .standard, locale: Locale.current)?.localizedCaseInsensitiveContains(searchText) == true
+            }
+        }
+    }
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Search bar
+                SearchBar(text: $searchText)
+                    .padding()
+                
+                List {
+                    ForEach(filteredTimeZones, id: \.identifier) { timeZone in
+                        TimeZoneRow(
+                            timeZone: timeZone,
+                            isSelected: timeZone.identifier == selectedTimeZone.identifier,
+                            onTap: {
+                                selectedTimeZone = timeZone
+                                dismiss()
+                            }
+                        )
+                    }
+                }
+            }
+            .navigationTitle("Select Time Zone")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct SearchBar: View {
+    @Binding var text: String
+    
+    var body: some View {
+        HStack {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.secondary)
+            
+            TextField("Search time zones", text: $text)
+                .textFieldStyle(PlainTextFieldStyle())
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.gray.opacity(0.1))
+        )
+    }
+}
+
+private struct TimeZoneRow: View {
+    let timeZone: TimeZone
+    let isSelected: Bool
+    let onTap: () -> Void
+    
+    private var timeZoneName: String {
+        timeZone.localizedName(for: .standard, locale: Locale.current) ?? timeZone.identifier
+    }
+    
+    private var currentTime: String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: Date())
+    }
+    
+    var body: some View {
+        Button(action: onTap) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(timeZoneName)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundColor(.primary)
+                    
+                    Text(timeZone.identifier)
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(currentTime)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Text("Local time")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(.blue)
+                        .font(.system(size: 16, weight: .semibold))
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+#Preview {
+    ContentView()
+}
