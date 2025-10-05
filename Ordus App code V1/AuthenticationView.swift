@@ -18,14 +18,8 @@ struct AuthenticationView: View {
             VStack(spacing: 0) {
                 // Top Section - Branding + Buttons stacked together
                 VStack(spacing: 24) {
-                    Text("ORDUS.")
-                        .font(.system(size: 48, weight: .bold))
-                        .foregroundColor(.primary)
-                    
-                    Text("Welcome to ORDUS")
-                        .font(.system(size: 18))
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
+                    OrdusModalHeader(title: "ORDUS.", subtitle: "Welcome to ORDUS")
+                        .scaleEffect(1.5) // Make it larger for the main auth screen
                     
                     // Buttons directly below branding
                     VStack(spacing: 16) {
@@ -111,17 +105,7 @@ struct AdminLoginView: View {
         NavigationView {
             VStack(spacing: 32) {
                 // Header
-                VStack(spacing: 20) {
-                    Text("ORDUS.")
-                        .font(.system(size: 32, weight: .bold))
-                        .foregroundColor(.primary)
-                    
-                    Text("Admin Login")
-                        .font(.system(size: 16))
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 40)
+                OrdusModalHeader(title: "ORDUS.", subtitle: "Admin Login")
                 
                 // Admin Login Form
                 VStack(spacing: 20) {
@@ -221,17 +205,7 @@ struct SignInFormView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 32) {
                     // Header
-                    VStack(spacing: 20) {
-                        Text("ORDUS.")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundColor(.primary)
-                        
-                        Text("Sign in to continue")
-                            .font(.system(size: 16))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.top, 40)
+                    OrdusModalHeader(title: "ORDUS.", subtitle: "Sign in to continue")
                     
                     // Sign In Form
                     VStack(spacing: 20) {
@@ -343,17 +317,7 @@ struct SignUpFormView: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 32) {
                     // Header
-                    VStack(spacing: 20) {
-                        Text("ORDUS.")
-                            .font(.system(size: 32, weight: .bold))
-                            .foregroundColor(.primary)
-                        
-                        Text("Create your account")
-                            .font(.system(size: 16))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.top, 40)
+                    OrdusModalHeader(title: "ORDUS.", subtitle: "Create your account")
                     
                     // Sign Up Form
                     VStack(spacing: 20) {

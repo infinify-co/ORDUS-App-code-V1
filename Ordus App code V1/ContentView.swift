@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import LucideIcons
 
 struct ContentView: View {
     private let horizontalPadding: CGFloat = 20
@@ -16,24 +17,34 @@ struct ContentView: View {
     @State private var selectedTimeZone: TimeZone = TimeZone.current
     @State private var showingTimeZoneSelector = false
     @EnvironmentObject var authManager: AuthenticationManager
-    // New: user menu and auth sheet
-    @State private var showingUserMenu = false
-    @State private var showingAuthSheet = false
+    
+    private var headerTitle: String {
+        return "ORDUS." // Always show ORDUS. on all pages
+    }
+    
+    private var showExploreSubtitle: Bool {
+        return selectedTab == .health
+    }
+    
+    private var showHealthSubtitle: Bool {
+        return selectedTab == .grid
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch selectedTab {
-                case .exercise:
-                    ExerciseView()
-                case .grid:
-                    ExploreScreen()
-                case .home:
-                    VStack(spacing: 0) {
-                        header
-                            .background(Color(uiColor: .systemGray6))
-                            .zIndex(1)
-                        
+            VStack(spacing: 0) {
+                OrdusHeader(title: headerTitle, showExploreSubtitle: showExploreSubtitle, showHealthSubtitle: showHealthSubtitle)
+                    .environmentObject(authManager)
+                    .background(Color(uiColor: .systemGray6))
+                    .zIndex(1)
+                
+                Group {
+                    switch selectedTab {
+                    case .health:
+                        ExploreScreen()
+                    case .grid:
+                        HealthView()
+                    case .home:
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: sectionSpacing) {
                                 statsCard
@@ -45,13 +56,14 @@ struct ContentView: View {
                             .padding(.top, 12)
                             .padding(.bottom, 100)
                         }
+                    case .chat:
+                        MessagesView(chats: ContentView.sampleChatsStatic)
+                    case .profile:
+                        BlocksView(store: blocksStore)
                     }
-                case .chat:
-                    MessagesView(chats: ContentView.sampleChatsStatic)
-                case .profile:
-                    BlocksView(store: blocksStore)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             tabBar
         }
@@ -62,10 +74,6 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showingTimeZoneSelector) {
             TimeZoneSelectorView(selectedTimeZone: $selectedTimeZone)
-        }
-        // New: present auth flow when requested from user menu
-        .sheet(isPresented: $showingAuthSheet) {
-            AuthenticationView()
         }
     }
 
@@ -488,6 +496,7 @@ struct ContentView: View {
                             .onSubmit {
                                 addTask()
                             }
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
                         Button("Add") {
                             addTask()
                         }
@@ -619,6 +628,7 @@ struct ContentView: View {
                                 .onSubmit {
                                     addTask()
                                 }
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
                             Button("Add") {
                                 addTask()
                             }
@@ -680,6 +690,12 @@ struct ContentView: View {
 
                     HStack(spacing: 8) {
                         TextField("New task", text: $newInlineTask)
+                            .onSubmit {
+                                guard !newInlineTask.isEmpty else { return }
+                                block.tasks.append(TaskItem(title: newInlineTask))
+                                newInlineTask = ""
+                            }
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
                         Button("Add") {
                             guard !newInlineTask.isEmpty else { return }
                             block.tasks.append(TaskItem(title: newInlineTask))
@@ -721,6 +737,12 @@ struct ContentView: View {
                         }
                         HStack {
                             TextField("New task", text: $newTaskTitle)
+                                .onSubmit {
+                                    guard !newTaskTitle.isEmpty else { return }
+                                    block.tasks.append(TaskItem(title: newTaskTitle))
+                                    newTaskTitle = ""
+                                }
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
                             Button("Add") {
                                 guard !newTaskTitle.isEmpty else { return }
                                 block.tasks.append(TaskItem(title: newTaskTitle))
@@ -747,67 +769,110 @@ struct ContentView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            avatar
-            Spacer()
-            Text("ORDUS.")
-                .font(.system(size: 24, weight: .bold))
-            Spacer()
-            // Removed right-side sign in/out button; now handled in avatar menu
-            Color.clear.frame(width: 28, height: 28)
-        }
-        .padding(.horizontal, horizontalPadding)
-        .padding(.top, 8)
-    }
-
-    private var avatar: some View {
-        Button {
-            showingUserMenu = true
-        } label: {
-            ZStack {
-                Circle()
-                    .stroke(Color.black, lineWidth: 2)
-                    .frame(width: 28, height: 28)
-                Image(systemName: "person.fill")
-                    .font(.system(size: 12, weight: .semibold))
-            }
-        }
-        .buttonStyle(.plain)
-        .confirmationDialog("Account", isPresented: $showingUserMenu, titleVisibility: .visible) {
-            Button("Select Time Zone") { showingTimeZoneSelector = true }
-            if authManager.isAuthenticated {
-                Button("Log Out", role: .destructive) { authManager.signOut() }
-            } else {
-                Button("Log In") { showingAuthSheet = true }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-    }
 
     private var statsCard: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(spacing: 6) {
-                    Text("12")
-                        .font(.system(size: 20, weight: .semibold))
-                    Text("Blocks")
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundColor(.secondary)
+        VStack(spacing: 0) {
+            // Information Section
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 14))
+                                .foregroundColor(.white.opacity(0.7))
+                            Text("October, Friday 4")
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundColor(.white)
+                        }
+                        
+                        HStack {
+                            Image(systemName: "location.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(.red)
+                            Text("Blue Cube Head Office")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+                        
+                        HStack {
+                            Image(systemName: "clock.fill")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.7))
+                            Text("You Clocked In 12:40 AM")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+                    }
+                    
+                    Spacer()
+                    
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("00:52:03")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("Work Hours")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
                 }
-                Spacer()
-                stat(number: "8.5", label: "Rating")
-                Spacer()
-                stat(number: "4.2h", label: "Focused")
             }
-            .padding(.top, 6)
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            
+            // Action Buttons Section
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Button(action: {}) {
+                        Text("Out for Lunch")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .fill(Color.blue)
+                            )
+                    }
+                    
+                    Button(action: {}) {
+                        Text("Out for Break")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .fill(Color.gray.opacity(0.3))
+                            )
+                    }
+                }
+                
+                Button(action: {}) {
+                    HStack {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 16))
+                            .foregroundColor(.red)
+                        Text("Clock Out")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.red)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(Color.gray.opacity(0.3))
+                    )
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 20)
         }
-        .padding(20)
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.08), radius: 16, x: 0, y: 8)
+                .fill(Color(red: 0.15, green: 0.15, blue: 0.15))
+                .shadow(color: Color.black.opacity(0.3), radius: 20, x: 0, y: 10)
         )
     }
 
@@ -815,9 +880,10 @@ struct ContentView: View {
         VStack(spacing: 6) {
             Text(number)
                 .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(.white)
             Text(label)
                 .font(.system(size: 13, weight: .regular))
-                .foregroundColor(.secondary)
+                .foregroundColor(.white.opacity(0.7))
         }
     }
 
@@ -890,28 +956,22 @@ struct ContentView: View {
     }
 
     private var tabBar: some View {
-        HStack {
-            tabIcon(.exercise, systemName: "figure.run")
-            Spacer()
-            tabIcon(.grid, systemName: "square.grid.2x2")
-            Spacer()
-            tabIcon(.home, systemName: "house.fill")
-            Spacer()
-            tabIcon(.profile, systemName: "calendar")
-            Spacer()
-            tabIcon(.chat, systemName: "bubble.left.and.bubble.right")
+        HStack(spacing: 12) {
+            tabIcon(.grid, lucideIcon: Lucide.salad)
+            tabIcon(.health, lucideIcon: Lucide.layoutGrid)
+            tabIcon(.home, lucideIcon: Lucide.house)
+            tabIcon(.profile, lucideIcon: Lucide.calendarRange)
+            tabIcon(.chat, lucideIcon: Lucide.send)
         }
-        .font(.system(size: 18, weight: .regular))
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
         .background(
-            Capsule(style: .continuous)
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .fill(Color.white)
-                .shadow(color: Color.black.opacity(0.08), radius: 16, x: 0, y: 8)
+                .shadow(color: Color.black.opacity(0.1), radius: 20, x: 0, y: -5)
         )
-        .padding(.horizontal, 24)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
     }
 
     private struct ExploreScreen: View {
@@ -925,11 +985,6 @@ struct ContentView: View {
         var body: some View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text("Explore")
-                        .font(.system(size: 24, weight: .bold))
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
-                    
                     // AI Banner at top
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(LinearGradient(colors: [.black, .gray], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -1008,36 +1063,424 @@ struct ContentView: View {
     }
 
     private func tabIcon(_ tab: BottomTab, systemName: String) -> some View {
-        Image(systemName: systemName)
-            .symbolVariant(selectedTab == tab ? .fill : .none)
-            .foregroundStyle(selectedTab == tab ? Color.primary : Color.secondary)
-            .onTapGesture { withAnimation(.spring(response: 0.25, dampingFraction: 0.9)) { selectedTab = tab } }
+        let isSelected = selectedTab == tab
+        let isHome = tab == .home
+        
+        return Button(action: {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                selectedTab = tab
+            }
+        }) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(isSelected && isHome ? Color.blue.opacity(0.1) : 
+                      isSelected ? Color.blue.opacity(0.1) : Color.clear)
+                .frame(width: isSelected ? 50 : 42, height: isSelected ? 50 : 42)
+                .overlay(
+                    Image(systemName: systemName)
+                        .font(.system(size: isSelected ? 20 : 18, weight: .medium))
+                        .foregroundColor(isSelected && isHome ? .white : 
+                                       isSelected ? .blue.opacity(0.7) : .secondary)
+                )
+                .scaleEffect(isSelected ? 1.1 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
+    }
+    
+    private func tabIcon(_ tab: BottomTab, lucideIcon: UIImage) -> some View {
+        let isSelected = selectedTab == tab
+        let isHome = tab == .home
+        
+        return Button(action: {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                selectedTab = tab
+            }
+        }) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(isSelected && isHome ? Color.blue.opacity(0.1) : 
+                      isSelected ? Color.blue.opacity(0.1) : Color.clear)
+                .frame(width: isSelected ? 50 : 42, height: isSelected ? 50 : 42)
+                .overlay(
+                    Image(uiImage: lucideIcon)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: isSelected ? 24 : 22, height: isSelected ? 24 : 22)
+                        .foregroundColor(isSelected && isHome ? .blue.opacity(0.7) : 
+                                       isSelected ? .blue : .secondary)
+                )
+                .scaleEffect(isSelected ? 1.1 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSelected)
     }
 }
 
-private struct ExerciseView: View {
-    @State private var minutes: Int = 0
-    @State private var type: String = "Run"
-    @State private var notes: String = ""
+private struct HealthView: View {
+    enum HealthTag: String, CaseIterable {
+        case self_ = "Self"
+        case exercise = "Exercise"
+        case food = "Food"
+        case sleep = "Sleep"
+    }
+    
+    @State private var selectedTag: HealthTag = .self_
     
     var body: some View {
         NavigationView {
-            Form {
-                Section(header: Text("Today")) {
-                    Stepper(value: $minutes, in: 0...300, step: 5) {
-                        Text("Minutes: \(minutes)")
+            VStack(spacing: 0) {
+                // Tag selector
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(HealthTag.allCases, id: \.self) { tag in
+                            TagButton(
+                                title: tag.rawValue,
+                                isSelected: selectedTag == tag,
+                                action: { selectedTag = tag }
+                            )
+                        }
                     }
-                    TextField("Type (Run, Walk, Gym)", text: $type)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
                 }
-                Section(header: Text("Notes")) {
-                    TextField("How did it go?", text: $notes, axis: .vertical)
-                        .lineLimit(3, reservesSpace: true)
-                }
-                Section {
-                    Button("Save Session") { /* Hook up storage later */ }
+                .background(Color(uiColor: .systemGray6))
+                
+                // Content based on selected tag
+                ScrollView {
+                    VStack(spacing: 20) {
+                        switch selectedTag {
+                        case .self_:
+                            SelfSection()
+                        case .exercise:
+                            ExerciseSection()
+                        case .food:
+                            FoodSection()
+                        case .sleep:
+                            SleepSection()
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 20)
+                    .padding(.bottom, 100)
                 }
             }
-            .navigationTitle("Exercise")
+            .navigationTitle("Health")
+        }
+    }
+}
+
+private struct TagButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                .foregroundColor(isSelected ? .white : .primary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill(isSelected ? Color.blue : Color(uiColor: .systemGray5))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ExerciseSection: View {
+    @State private var minutes: Int = 0
+    @State private var type: String = "Workout"
+    @State private var notes: String = ""
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Exercise Session")
+                .font(.system(size: 24, weight: .bold))
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Duration")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Stepper(value: $minutes, in: 0...300, step: 5) {
+                    Text("\(minutes) minutes")
+                        .font(.system(size: 16))
+                }
+                .padding()
+                .background(Color.white)
+                .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Type")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("Workout type", text: $type)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Notes")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("How did it go?", text: $notes, axis: .vertical)
+                    .lineLimit(3, reservesSpace: true)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            Button(action: {}) {
+                Text("Save Session")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .cornerRadius(12)
+            }
+        }
+    }
+}
+
+private struct FoodSection: View {
+    @State private var mealType: String = "Breakfast"
+    @State private var description: String = ""
+    @State private var calories: String = ""
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Food Log")
+                .font(.system(size: 24, weight: .bold))
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Meal")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("Meal type", text: $mealType)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Description")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("What did you eat?", text: $description, axis: .vertical)
+                    .lineLimit(3, reservesSpace: true)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Calories (optional)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("Estimated calories", text: $calories)
+                    .keyboardType(.numberPad)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            Button(action: {}) {
+                Text("Save Meal")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .cornerRadius(12)
+            }
+        }
+    }
+}
+
+private struct SelfSection: View {
+    @State private var mood: String = ""
+    @State private var energy: Int = 5
+    @State private var notes: String = ""
+    @State private var gratitude: String = ""
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Self Care")
+                .font(.system(size: 24, weight: .bold))
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("How are you feeling?")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("Mood", text: $mood)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Energy Level")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                HStack(spacing: 12) {
+                    Text("Low")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    Slider(value: Binding(
+                        get: { Double(energy) },
+                        set: { energy = Int($0) }
+                    ), in: 1...10, step: 1)
+                    Text("High")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                .padding()
+                .background(Color.white)
+                .cornerRadius(12)
+                
+                Text("Level: \(energy)/10")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.blue)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Gratitude")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("What are you grateful for?", text: $gratitude, axis: .vertical)
+                    .lineLimit(2, reservesSpace: true)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Notes")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("Any thoughts or reflections?", text: $notes, axis: .vertical)
+                    .lineLimit(4, reservesSpace: true)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            Button(action: {}) {
+                Text("Save Entry")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .cornerRadius(12)
+            }
+        }
+    }
+}
+
+private struct SleepSection: View {
+    @State private var sleepHours: Double = 7.0
+    @State private var quality: Int = 5
+    @State private var bedtime: String = ""
+    @State private var wakeTime: String = ""
+    @State private var notes: String = ""
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Sleep Log")
+                .font(.system(size: 24, weight: .bold))
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Hours of Sleep")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                HStack(spacing: 12) {
+                    Text("0h")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    Slider(value: $sleepHours, in: 0...12, step: 0.5)
+                    Text("12h")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                .padding()
+                .background(Color.white)
+                .cornerRadius(12)
+                
+                Text(String(format: "%.1f hours", sleepHours))
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.blue)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Sleep Quality")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                HStack(spacing: 12) {
+                    Text("Poor")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    Slider(value: Binding(
+                        get: { Double(quality) },
+                        set: { quality = Int($0) }
+                    ), in: 1...10, step: 1)
+                    Text("Great")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                .padding()
+                .background(Color.white)
+                .cornerRadius(12)
+                
+                Text("Quality: \(quality)/10")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.blue)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Bedtime")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("e.g., 11:00 PM", text: $bedtime)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Wake Time")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("e.g., 7:00 AM", text: $wakeTime)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Notes")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                TextField("How did you sleep?", text: $notes, axis: .vertical)
+                    .lineLimit(3, reservesSpace: true)
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(12)
+            }
+            
+            Button(action: {}) {
+                Text("Save Sleep Log")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .cornerRadius(12)
+            }
         }
     }
 }
@@ -2388,7 +2831,7 @@ private struct ArticleDetailView: View {
 }
 
 private enum BottomTab {
-    case grid, exercise, home, chat, profile
+    case grid, health, home, chat, profile
 }
 
 private struct PlaceholderView: View {
@@ -2476,43 +2919,178 @@ private let sampleArticles: [Article] = [
     )
 ]
 
-// MARK: - Date Picker
+// MARK: - Modern Date Picker
 private struct DatePickerView: View {
     @Binding var selectedDate: Date
     let timeZone: TimeZone
-    @State private var currentWeek: [Date] = []
+    @State private var currentDays: [Date] = []
+    @State private var lastUpdateDate: Date = Date()
     
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(currentWeek, id: \.self) { date in
-                    DateCard(
+            HStack(spacing: 16) {
+                ForEach(currentDays, id: \.self) { date in
+                    ModernDateCard(
                         date: date,
                         isSelected: Calendar.current.isDate(date, inSameDayAs: selectedDate),
+                        isToday: Calendar.current.isDate(date, inSameDayAs: Date()),
                         onTap: { selectedDate = date },
                         timeZone: timeZone
                     )
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 20)
         }
         .onAppear {
-            generateCurrentWeek()
+            generateCurrentDays()
         }
         .onChange(of: timeZone) { _, _ in
-            generateCurrentWeek()
+            generateCurrentDays()
+        }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
+            // Check if we need to update the days (new day)
+            let calendar = Calendar.current
+            if !calendar.isDate(lastUpdateDate, inSameDayAs: Date()) {
+                generateCurrentDays()
+                lastUpdateDate = Date()
+            }
         }
     }
     
-    private func generateCurrentWeek() {
+    private func generateCurrentDays() {
         var calendar = Calendar.current
         calendar.timeZone = timeZone
         
         let today = Date()
-        let startOfWeek = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
         
-        currentWeek = (0..<7).compactMap { dayOffset in
-            calendar.date(byAdding: .day, value: dayOffset, to: startOfWeek)
+        // Generate today + next 3 days (4 days total)
+        currentDays = (0..<4).compactMap { dayOffset in
+            calendar.date(byAdding: .day, value: dayOffset, to: today)
+        }
+    }
+}
+
+private struct ModernDateCard: View {
+    let date: Date
+    let isSelected: Bool
+    let isToday: Bool
+    let onTap: () -> Void
+    let timeZone: TimeZone
+    
+    private var dayNumber: String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "d"
+        return formatter.string(from: date)
+    }
+    
+    private var dayName: String {
+        let formatter = DateFormatter()
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "EEE"
+        return formatter.string(from: date)
+    }
+    
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 6) {
+                // Day content
+                VStack(spacing: 2) {
+                    Text(dayNumber)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(textColor)
+                    
+                    Text(dayName)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(textColor.opacity(0.8))
+                }
+                .padding(.vertical, 12)
+                .padding(.horizontal, 8)
+            }
+            .frame(width: 60)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(backgroundColor)
+                    .shadow(
+                        color: shadowColor,
+                        radius: shadowRadius,
+                        x: 0,
+                        y: shadowOffset
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(borderColor, lineWidth: borderWidth)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+    
+    private var backgroundColor: Color {
+        if isSelected {
+            return Color.blue
+        } else if isToday {
+            return Color.blue.opacity(0.1)
+        } else {
+            return Color.white
+        }
+    }
+    
+    private var textColor: Color {
+        if isSelected {
+            return Color.white
+        } else if isToday {
+            return Color.blue
+        } else {
+            return Color.primary
+        }
+    }
+    
+    private var borderColor: Color {
+        if isSelected {
+            return Color.blue
+        } else if isToday {
+            return Color.blue.opacity(0.3)
+        } else {
+            return Color.clear
+        }
+    }
+    
+    private var borderWidth: CGFloat {
+        if isSelected || isToday {
+            return 2
+        } else {
+            return 0
+        }
+    }
+    
+    private var shadowColor: Color {
+        if isSelected {
+            return Color.blue.opacity(0.3)
+        } else if isToday {
+            return Color.blue.opacity(0.15)
+        } else {
+            return Color.black.opacity(0.05)
+        }
+    }
+    
+    private var shadowRadius: CGFloat {
+        if isSelected {
+            return 12
+        } else if isToday {
+            return 8
+        } else {
+            return 4
+        }
+    }
+    
+    private var shadowOffset: CGFloat {
+        if isSelected {
+            return 6
+        } else if isToday {
+            return 4
+        } else {
+            return 2
         }
     }
 }
