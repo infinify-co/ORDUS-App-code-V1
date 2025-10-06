@@ -16,10 +16,11 @@ struct ContentView: View {
     @StateObject private var blocksStore = BlocksStore()
     @State private var selectedTimeZone: TimeZone = TimeZone.current
     @State private var showingTimeZoneSelector = false
+    @State private var timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     @EnvironmentObject var authManager: AuthenticationManager
     
     private var headerTitle: String {
-        return "ORDUS." // Always show ORDUS. on all pages
+        return "ORDUS" // Always show ORDUS on all pages
     }
     
     private var showExploreSubtitle: Bool {
@@ -29,13 +30,21 @@ struct ContentView: View {
     private var showHealthSubtitle: Bool {
         return selectedTab == .grid
     }
+    
+    private var showBlocksSubtitle: Bool {
+        return selectedTab == .profile
+    }
+    
+    private var showChatsSubtitle: Bool {
+        return selectedTab == .chat
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
-                OrdusHeader(title: headerTitle, showExploreSubtitle: showExploreSubtitle, showHealthSubtitle: showHealthSubtitle)
+                OrdusHeader(title: headerTitle, showExploreSubtitle: showExploreSubtitle, showHealthSubtitle: showHealthSubtitle, showBlocksSubtitle: showBlocksSubtitle, showChatsSubtitle: showChatsSubtitle)
                     .environmentObject(authManager)
-                    .background(Color(uiColor: .systemGray6))
+                    .background(Color.white)
                     .zIndex(1)
                 
                 Group {
@@ -47,13 +56,12 @@ struct ContentView: View {
                     case .home:
                         ScrollView(showsIndicators: false) {
                             VStack(alignment: .leading, spacing: sectionSpacing) {
-                                statsCard
-                                blocksSection(title: "Blocks", artworks: sampleMyWork)
+                                ProjectCard()
                                 articlesSection(title: "Learn", articles: sampleArticles)
                                 Spacer(minLength: 80)
                             }
                             .padding(.horizontal, horizontalPadding)
-                            .padding(.top, 12)
+                            .padding(.top, 24)
                             .padding(.bottom, 100)
                         }
                     case .chat:
@@ -66,9 +74,13 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             tabBar
-        }
-        .background(Color(uiColor: .systemGray6))
-        .onAppear { blocksStore.seedDailyDefaultsIfNeeded() }
+                }
+                .background(Color.white)
+                .environmentObject(blocksStore)
+                .onAppear { blocksStore.seedDailyDefaultsIfNeeded() }
+                .onReceive(timer) { _ in
+                    // Timer updates automatically trigger view refresh
+                }
         .sheet(item: $selectedArticle) { article in
             ArticleDetailView(article: article)
         }
@@ -98,34 +110,16 @@ struct ContentView: View {
     private struct MessagesView: View {
         let chats: [Chat]
         var body: some View {
-            NavigationView {
-            List {
-                    Section(header: Text("Recent")) {
-                        ForEach(chats) { chat in
-                            HStack(spacing: 12) {
-                                Circle()
-                                    .fill(Color.blue.opacity(0.15))
-                                    .frame(width: 40, height: 40)
-                                    .overlay(Image(systemName: "person.fill").foregroundColor(.blue))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(chat.name)
-                                        .font(.system(size: 15, weight: .semibold))
-                                    Text(chat.preview)
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                Text(chat.time)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 24) {
+                    // Empty content for now - just white space
+                    Spacer(minLength: 200)
                 }
-                .listStyle(.insetGrouped)
-                .navigationTitle("Messages")
+                .padding(.horizontal, 20)
+                .padding(.top, 24)
+                .padding(.bottom, 100)
             }
+            .background(Color.white)
         }
     }
 
@@ -141,8 +135,8 @@ struct ContentView: View {
     // MARK: - Blocks (Calendar tab)
     final class BlocksStore: ObservableObject {
         @Published var blocks: [Block] = []
-        @Published var mustDoTasks: [TaskItem] = []
-        @Published var workTasks: [TaskItem] = []
+        @Published var mustDoBlock: Block = Block(title: "Must DO's", allocatedMinutes: 30)
+        @Published var workBlock: Block = Block(title: "Work", allocatedMinutes: 120)
         private let lastSeedKey = "blocks_last_daily_seed"
 
         func seedDailyDefaultsIfNeeded() {
@@ -211,55 +205,14 @@ struct ContentView: View {
             NavigationView {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        // Header
-                        HStack {
-                            Text("Blocks")
-                                .font(.system(size: 24, weight: .bold))
-                            Spacer()
-                            Button {
-                                showingAdd = true
-                    } label: {
-                                Image(systemName: "plus.circle.fill")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.blue)
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 10)
-                        
                         // Date Picker
                         DatePickerView(selectedDate: $selectedDate, timeZone: TimeZone.current)
                             .padding(.horizontal, 20)
+                            .padding(.top, 24)
                         
-                        // Must DO's Block
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Must DO's")
-                                .font(.system(size: 18, weight: .semibold))
-                                .padding(.horizontal, 20)
-                            
-                            DefaultBlockRow(
-                                title: "Must DO's",
-                                subtitle: "Priority Tasks",
-                                gradient: LinearGradient(colors: [.red, .orange], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                tasks: $store.mustDoTasks
-                            )
+                        // Project Card
+                        ProjectCard()
                             .padding(.horizontal, 20)
-                        }
-                        
-                        // Work Block
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Work")
-                                .font(.system(size: 18, weight: .semibold))
-                                .padding(.horizontal, 20)
-                            
-                            DefaultBlockRow(
-                                title: "Work",
-                                subtitle: "Professional Tasks",
-                                gradient: LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                tasks: $store.workTasks
-                            )
-                            .padding(.horizontal, 20)
-                        }
                         
                         // User Created Blocks
                         if !store.blocks.isEmpty {
@@ -278,7 +231,7 @@ struct ContentView: View {
                         Spacer(minLength: 100)
                     }
                 }
-                .background(Color(uiColor: .systemGray6))
+                .background(Color.white)
             }
             .sheet(isPresented: $showingAdd) {
                 NavigationView {
@@ -304,10 +257,11 @@ struct ContentView: View {
     }
 
     private struct DefaultBlockRow: View {
-        let title: String
+        @State private var title: String
         let subtitle: String
         let gradient: LinearGradient
         @Binding var tasks: [TaskItem]
+        @Binding var block: Block
         @State private var newInlineTask = ""
         @State private var showDetail = false
         @State private var allocatedMinutes = 30
@@ -316,6 +270,16 @@ struct ContentView: View {
         @State private var timer: Timer?
         @State private var startedAt: Date?
         @State private var remainingBaselineAtStart: Int = 0
+        @State private var isEditingTitle = false
+        @State private var editableTitle = ""
+        
+        init(title: String, subtitle: String, gradient: LinearGradient, tasks: Binding<[TaskItem]>, block: Binding<Block>) {
+            self._title = State(initialValue: title)
+            self.subtitle = subtitle
+            self.gradient = gradient
+            self._tasks = tasks
+            self._block = block
+        }
         
         private func addTask() {
             guard !newInlineTask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -334,6 +298,7 @@ struct ContentView: View {
                     remainingSeconds = remainingBaselineAtStart
                 }
                 isRunning = true
+                block.start() // Start the block timer
                 updateRemainingFromStart()
                 timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
                     updateRemainingFromStart()
@@ -343,6 +308,7 @@ struct ContentView: View {
         
         private func stopTimer() {
             isRunning = false
+            block.stop() // Stop the block timer
             timer?.invalidate()
             timer = nil
             startedAt = nil
@@ -368,84 +334,126 @@ struct ContentView: View {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 8) {
-                // Time allocation and start/stop controls
-                HStack(spacing: 8) {
-                    // Time allocation stepper
-                    HStack(spacing: 4) {
-                        Button("-") {
-                            if allocatedMinutes > 5 {
-                                allocatedMinutes -= 5
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .font(.system(size: 12))
-                        .frame(width: 24, height: 24)
-                        
-                        Text("\(allocatedMinutes)m")
-                            .font(.system(size: 12, weight: .medium))
-                            .frame(minWidth: 30)
-                        
-                        Button("+") {
-                            if allocatedMinutes < 240 {
-                                allocatedMinutes += 5
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .font(.system(size: 12))
-                        .frame(width: 24, height: 24)
-                    }
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(8)
-                    
-                    // Start/Stop button
-                Button(isRunning ? "Stop" : (remainingSeconds > 0 ? "Resume" : "Start")) {
-                        if isRunning {
-                            stopTimer()
-                        } else {
-                            startTimer()
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .font(.system(size: 12))
-                    .background(isRunning ? Color.red : Color.green)
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-                    
-                    Spacer()
-                    
-                    // Manage button
-                    Button("Manage") { showDetail = true }
-                        .buttonStyle(.bordered)
-                        .font(.system(size: 12))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white)
-                        .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
-                )
                 
-                // Header with gradient background
-                ZStack(alignment: .bottomLeading) {
-                    gradient
-                        .frame(height: 120)
-                        .frame(maxWidth: .infinity)
-                        .clipped()
-                    
-                    HStack(spacing: 8) {
-                        Text("\(tasks.count) items")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(
-                                Capsule().fill(Color.purple)
-                                    .shadow(color: Color.black.opacity(0.15), radius: 6, x: 0, y: 4)
-                            )
-                        Spacer(minLength: 0)
+                // Connected gradient block and timer controls
+                VStack(spacing: 0) {
+                    // Header with gradient background
+                    ZStack(alignment: .topLeading) {
+                        gradient
+                            .frame(height: 120)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                        
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            // Title at the top
+                            HStack(spacing: 8) {
+                                if isEditingTitle {
+                                    TextField("Title", text: $editableTitle)
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .textFieldStyle(PlainTextFieldStyle())
+                                        .background(Color.clear)
+                                        .onSubmit {
+                                            title = editableTitle
+                                            isEditingTitle = false
+                                        }
+                                } else {
+                                    Text(title)
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundColor(.white)
+                                }
+                                
+                                if isEditingTitle {
+                                    Button(action: {
+                                        title = editableTitle
+                                        isEditingTitle = false
+                                    }) {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundColor(.white)
+                                    }
+                                } else {
+                                    Button(action: {
+                                        isEditingTitle = true
+                                        editableTitle = title
+                                    }) {
+                                        Image(systemName: "pencil")
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundColor(.white.opacity(0.8))
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 16)
+                            
+                            Spacer()
+                        }
                     }
-                    .padding(10)
+                    
+                    // Timer controls connected to gradient block
+                    HStack(spacing: 8) {
+                        // Time allocation stepper
+                        HStack(spacing: 4) {
+                            Button("-") {
+                                if allocatedMinutes > 5 {
+                                    allocatedMinutes -= 5
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.system(size: 12))
+                            .frame(width: 24, height: 24)
+                            
+                            Text("\(allocatedMinutes)m")
+                                .font(.system(size: 12, weight: .medium))
+                                .frame(minWidth: 30)
+                            
+                            Button("+") {
+                                if allocatedMinutes < 240 {
+                                    allocatedMinutes += 5
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.system(size: 12))
+                            .frame(width: 24, height: 24)
+                        }
+                        .background(Color.gray.opacity(0.1))
+                        .cornerRadius(8)
+                        
+                        // Start/Stop button
+                        Button(isRunning ? "Stop" : (remainingSeconds > 0 ? "Resume" : "Start")) {
+                            if isRunning {
+                                stopTimer()
+                            } else {
+                                startTimer()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .font(.system(size: 12))
+                        .background(isRunning ? Color.red : Color.green)
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                        
+                        Spacer(minLength: 0)
+                        
+                        // Timer display on the right
+                        VStack(spacing: 2) {
+                            Text("\(remainingSeconds / 60):\(String(format: "%02d", remainingSeconds % 60))")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.black)
+                            
+                            Text("remaining")
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.gray.opacity(0.1))
+                        .cornerRadius(6)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color.white)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(
@@ -453,66 +461,8 @@ struct ContentView: View {
                         .stroke(Color.black.opacity(0.06), lineWidth: 1)
                 )
                 .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 4)
-
-                // Timer progress bar
-                if isRunning || remainingSeconds > 0 {
-                    VStack(spacing: 4) {
-                        HStack {
-                            Text("Time Remaining: \(timeString)")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                        
-                        ProgressView(value: progress)
-                            .progressViewStyle(LinearProgressViewStyle(tint: isRunning ? .blue : .gray))
-                            .scaleEffect(x: 1, y: 2, anchor: .center)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.gray.opacity(0.1))
-                    )
-                }
-
-                // Tasks section
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(tasks.indices, id: \.self) { idx in
-                        HStack(spacing: 10) {
-                            Image(systemName: tasks[idx].done ? "checkmark.circle.fill" : "circle")
-                                .foregroundColor(tasks[idx].done ? .green : .secondary)
-                            Text(tasks[idx].title)
-                                .strikethrough(tasks[idx].done, color: .secondary)
-                                .foregroundStyle(tasks[idx].done ? .secondary : .primary)
-                            Spacer()
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture { tasks[idx].done.toggle() }
-                    }
-
-                    HStack(spacing: 8) {
-                        TextField("New task", text: $newInlineTask)
-                            .onSubmit {
-                                addTask()
-                            }
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                        Button("Add") {
-                            addTask()
-                        }
-                    }
-                }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white)
-                        .shadow(color: Color.black.opacity(0.05), radius: 6, x: 0, y: 3)
-                )
             }
             .padding(.vertical, 6)
-            .sheet(isPresented: $showDetail) {
-                DefaultBlockDetailView(title: title, tasks: $tasks)
-            }
             .onDisappear {
                 stopTimer()
             }
@@ -770,6 +720,94 @@ struct ContentView: View {
     }
 
 
+    private func formatWorkTimer() -> String {
+        let workBlock = blocksStore.workBlock
+        let elapsed = workBlock.elapsedSeconds + (workBlock.startedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0)
+        let remaining = max(0, workBlock.allocatedMinutes * 60 - elapsed)
+        
+        let minutes = remaining / 60
+        let seconds = remaining % 60
+        
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+    
+private struct ProjectCard: View {
+    @EnvironmentObject var blocksStore: BlocksStore
+    
+    private var completionPercentage: Double {
+        let workBlock = blocksStore.workBlock
+        let totalTasks = workBlock.tasks.count
+        guard totalTasks > 0 else { return 0.0 }
+        
+        let completedTasks = workBlock.tasks.filter { $0.done }.count
+        return Double(completedTasks) / Double(totalTasks)
+    }
+    
+    var body: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                // Project Title and Subtitle
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("3d Making Project")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.primary)
+                    
+                    Text("Team Project Working On Figma")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                
+                // Participants and Progress
+                HStack {
+                    // Participants Section
+                    HStack(spacing: -8) {
+                        ForEach(0..<5, id: \.self) { index in
+                            let categoryIcons = ["briefcase.fill", "heart.fill", "book.fill", "pencil.and.outline", "star.fill"]
+                            let categoryColors: [Color] = [.blue, .red, .green, .orange, .purple]
+                            
+                            Circle()
+                                .fill(categoryColors[index].opacity(0.2))
+                                .frame(width: 32, height: 32)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.white, lineWidth: 2)
+                                )
+                                .overlay(
+                                    Image(systemName: categoryIcons[index])
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(categoryColors[index])
+                                )
+                        }
+                    }
+                    
+                    Spacer()
+                    
+                        // Circular Progress Indicator
+                        ZStack {
+                            Circle()
+                                .stroke(Color.gray.opacity(0.2), lineWidth: 6)
+                                .frame(width: 60, height: 60)
+                            
+                            Circle()
+                                .trim(from: 0, to: CGFloat(completionPercentage))
+                                .stroke(Color.blue, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                .frame(width: 60, height: 60)
+                                .rotationEffect(.degrees(-90))
+                            
+                            Text("\(Int(completionPercentage * 100))%")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.blue)
+                        }
+                }
+            }
+            .padding(20)
+            .background(
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.1), radius: 8, x: 0, y: 4)
+            )
+        }
+    }
+    
     private var statsCard: some View {
         VStack(spacing: 0) {
             // Information Section
@@ -784,35 +822,14 @@ struct ContentView: View {
                                 .font(.system(size: 20, weight: .bold))
                                 .foregroundColor(.white)
                         }
-                        
-                        HStack {
-                            Image(systemName: "location.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(.red)
-                            Text("Blue Cube Head Office")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white.opacity(0.8))
-                        }
-                        
-                        HStack {
-                            Image(systemName: "clock.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(.white.opacity(0.7))
-                            Text("You Clocked In 12:40 AM")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white.opacity(0.8))
-                        }
                     }
                     
                     Spacer()
                     
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text("00:52:03")
+                        Text(formatWorkTimer())
                             .font(.system(size: 24, weight: .bold))
                             .foregroundColor(.white)
-                        Text("Work Hours")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.white.opacity(0.7))
                     }
                 }
             }
@@ -1032,13 +1049,14 @@ struct ContentView: View {
                     Spacer(minLength: 100)
                 }
             }
+            .padding(.top, 24)
             .sheet(isPresented: $showNotes) { NotesView() }
             .sheet(isPresented: $showPortals) { PortalsView() }
             .sheet(isPresented: $showHistory) { HistoryView() }
             .sheet(isPresented: $showBookmarks) { BookmarksView() }
             .sheet(isPresented: $showContent) { ContentCameraView() }
             .sheet(isPresented: $showLearn) { LearnView() }
-            .background(Color(uiColor: .systemGray6))
+            .background(Color.white)
         }
         
         private func miniAppTile(title: String, systemName: String, colors: [Color], action: @escaping () -> Void) -> some View {
@@ -1140,9 +1158,10 @@ private struct HealthView: View {
                         }
                     }
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 16)
                 }
-                .background(Color(uiColor: .systemGray6))
+                .background(Color.white)
                 
                 // Content based on selected tag
                 ScrollView {
@@ -1162,8 +1181,8 @@ private struct HealthView: View {
                     .padding(.vertical, 20)
                     .padding(.bottom, 100)
                 }
+                .padding(.top, 24)
             }
-            .navigationTitle("Health")
         }
     }
 }
@@ -1594,7 +1613,7 @@ private struct LearnView: View {
                     .padding(.bottom, 100)
                 }
             }
-            .background(Color(uiColor: .systemGray6))
+            .background(Color.white)
         }
     }
     
@@ -1881,7 +1900,7 @@ private struct ContentCameraView: View {
                     }
                 }
             }
-            .background(Color(uiColor: .systemGray6))
+            .background(Color.white)
             .navigationTitle("Content")
         }
     }
@@ -2306,7 +2325,7 @@ private struct ProjectNotesView: View {
                 }
                 .padding()
             }
-            .background(Color(uiColor: .systemGray6))
+            .background(Color.white)
             .navigationTitle("Project Notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -2927,19 +2946,31 @@ private struct DatePickerView: View {
     @State private var lastUpdateDate: Date = Date()
     
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
                 ForEach(currentDays, id: \.self) { date in
-                    ModernDateCard(
+                    DateItemView(
                         date: date,
                         isSelected: Calendar.current.isDate(date, inSameDayAs: selectedDate),
-                        isToday: Calendar.current.isDate(date, inSameDayAs: Date()),
                         onTap: { selectedDate = date },
                         timeZone: timeZone
                     )
+                    
+                    if date != currentDays.last {
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.3))
+                            .frame(width: 1, height: 40)
+                    }
                 }
             }
-            .padding(.horizontal, 20)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.white)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                    )
+            )
         }
         .onAppear {
             generateCurrentDays()
@@ -2970,10 +3001,9 @@ private struct DatePickerView: View {
     }
 }
 
-private struct ModernDateCard: View {
+private struct DateItemView: View {
     let date: Date
     let isSelected: Bool
-    let isToday: Bool
     let onTap: () -> Void
     let timeZone: TimeZone
     
@@ -2993,34 +3023,20 @@ private struct ModernDateCard: View {
     
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 6) {
-                // Day content
-                VStack(spacing: 2) {
-                    Text(dayNumber)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(textColor)
-                    
-                    Text(dayName)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(textColor.opacity(0.8))
-                }
-                .padding(.vertical, 12)
-                .padding(.horizontal, 8)
+            VStack(spacing: 4) {
+                Text(dayNumber)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(textColor)
+                
+                Text(dayName)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(textColor.opacity(0.7))
             }
-            .frame(width: 60)
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: isSelected ? 8 : 0)
                     .fill(backgroundColor)
-                    .shadow(
-                        color: shadowColor,
-                        radius: shadowRadius,
-                        x: 0,
-                        y: shadowOffset
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(borderColor, lineWidth: borderWidth)
             )
         }
         .buttonStyle(PlainButtonStyle())
@@ -3029,68 +3045,16 @@ private struct ModernDateCard: View {
     private var backgroundColor: Color {
         if isSelected {
             return Color.blue
-        } else if isToday {
-            return Color.blue.opacity(0.1)
         } else {
-            return Color.white
+            return Color.clear
         }
     }
     
     private var textColor: Color {
         if isSelected {
             return Color.white
-        } else if isToday {
-            return Color.blue
         } else {
-            return Color.primary
-        }
-    }
-    
-    private var borderColor: Color {
-        if isSelected {
-            return Color.blue
-        } else if isToday {
-            return Color.blue.opacity(0.3)
-        } else {
-            return Color.clear
-        }
-    }
-    
-    private var borderWidth: CGFloat {
-        if isSelected || isToday {
-            return 2
-        } else {
-            return 0
-        }
-    }
-    
-    private var shadowColor: Color {
-        if isSelected {
-            return Color.blue.opacity(0.3)
-        } else if isToday {
-            return Color.blue.opacity(0.15)
-        } else {
-            return Color.black.opacity(0.05)
-        }
-    }
-    
-    private var shadowRadius: CGFloat {
-        if isSelected {
-            return 12
-        } else if isToday {
-            return 8
-        } else {
-            return 4
-        }
-    }
-    
-    private var shadowOffset: CGFloat {
-        if isSelected {
-            return 6
-        } else if isToday {
-            return 4
-        } else {
-            return 2
+            return Color.black
         }
     }
 }
