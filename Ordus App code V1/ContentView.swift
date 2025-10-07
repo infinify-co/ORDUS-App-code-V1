@@ -747,11 +747,11 @@ private struct ProjectCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 // Project Title and Subtitle
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("3d Making Project")
+                    Text("OCT. 7")
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.primary)
                     
-                    Text("Team Project Working On Figma")
+                    Text("see tasks for today...")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                 }
