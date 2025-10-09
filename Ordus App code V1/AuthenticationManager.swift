@@ -11,6 +11,7 @@ import SwiftUI
 class AuthenticationManager: ObservableObject {
     @Published var isAuthenticated = false
     @Published var currentUser: User?
+    @Published var isTeamMember = false
     
     init() {
         // Check if user is already logged in
@@ -53,21 +54,46 @@ class AuthenticationManager: ObservableObject {
         return true
     }
     
+    func teamLogin(username: String, password: String) async -> Bool {
+        // Simulate API call delay
+        try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 second delay
+        
+        // Mock team authentication - replace with real API call
+        if (username.lowercased() == "admin" && password == "admin123") ||
+           (username.lowercased() == "team" && password == "team123") ||
+           (username.lowercased() == "employee" && password == "employee123") {
+            
+            let user = User(name: username.capitalized, phoneNumber: "Team Member")
+            await MainActor.run {
+                self.currentUser = user
+                self.isAuthenticated = true
+                self.isTeamMember = true
+                self.saveAuthenticationStatus()
+            }
+            return true
+        }
+        return false
+    }
+    
     func signOut() {
         currentUser = nil
         isAuthenticated = false
+        isTeamMember = false
         UserDefaults.standard.removeObject(forKey: "isAuthenticated")
         UserDefaults.standard.removeObject(forKey: "userName")
         UserDefaults.standard.removeObject(forKey: "userPhoneNumber")
+        UserDefaults.standard.removeObject(forKey: "isTeamMember")
     }
     
     private func checkAuthenticationStatus() {
         let isAuthenticated = UserDefaults.standard.bool(forKey: "isAuthenticated")
         let name = UserDefaults.standard.string(forKey: "userName") ?? ""
         let phoneNumber = UserDefaults.standard.string(forKey: "userPhoneNumber") ?? ""
+        let isTeamMember = UserDefaults.standard.bool(forKey: "isTeamMember")
         
         if isAuthenticated && !phoneNumber.isEmpty {
             self.isAuthenticated = true
+            self.isTeamMember = isTeamMember
             self.currentUser = User(name: name, phoneNumber: phoneNumber)
         }
     }
@@ -76,6 +102,7 @@ class AuthenticationManager: ObservableObject {
         UserDefaults.standard.set(true, forKey: "isAuthenticated")
         UserDefaults.standard.set(currentUser?.name, forKey: "userName")
         UserDefaults.standard.set(currentUser?.phoneNumber, forKey: "userPhoneNumber")
+        UserDefaults.standard.set(isTeamMember, forKey: "isTeamMember")
     }
 }
 

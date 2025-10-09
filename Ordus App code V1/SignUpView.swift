@@ -17,7 +17,6 @@ struct SignUpView: View {
     @State private var showAlert = false
     @State private var alertMessage = ""
     @State private var agreeToTerms = false
-    @State private var showQRCode = false
     @State private var showForm = false
     @Environment(\.dismiss) private var dismiss
     
@@ -33,30 +32,9 @@ struct SignUpView: View {
                         .padding(.bottom, 40)
                 }
                 
-                // Login Options (TikTok style)
-                VStack(spacing: 12) {
-                    // QR Code Option
-                    Button(action: { showQRCode = true }) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "qrcode")
-                                .font(.system(size: 18, weight: .medium))
-                                .foregroundColor(.black)
-                            
-                            Text("Use QR code")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.black)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(Color.white)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
-                        )
-                        .cornerRadius(12)
-                    }
-                    
-                    // Phone/Email/Username Option
+                        // Login Options (TikTok style)
+                        VStack(spacing: 12) {
+                            // Phone/Email/Username Option
                     Button(action: { showForm = true }) {
                         HStack(spacing: 12) {
                             Image(systemName: "person")
@@ -187,9 +165,6 @@ struct SignUpView: View {
             .background(Color.white)
             .navigationBarHidden(true)
         }
-        .sheet(isPresented: $showQRCode) {
-            QRCodeSignUpView()
-        }
         .sheet(isPresented: $showForm) {
             SignUpFormView()
         }
@@ -220,64 +195,6 @@ struct SignUpView: View {
 }
 
 // QR Code Sign Up View
-struct QRCodeSignUpView: View {
-    @Environment(\.dismiss) private var dismiss
-    
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 32) {
-                // Header
-                VStack(spacing: 16) {
-                    Text("QR Code Sign Up")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(.black)
-                    
-                    Text("Scan the QR code with your camera to sign up")
-                        .font(.system(size: 16))
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 40)
-                
-                // QR Code Placeholder
-                VStack(spacing: 20) {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color.gray.opacity(0.1))
-                        .frame(width: 200, height: 200)
-                        .overlay(
-                            VStack(spacing: 12) {
-                                Image(systemName: "qrcode")
-                                    .font(.system(size: 48))
-                                    .foregroundColor(.gray)
-                                
-                                Text("QR Code")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundColor(.gray)
-                            }
-                        )
-                    
-                    Text("QR code functionality coming soon")
-                        .font(.system(size: 14))
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                }
-                
-                Spacer()
-            }
-            .padding(.horizontal, 24)
-            .background(Color.white)
-            .navigationTitle("QR Code")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-    }
-}
 
 // Enhanced Sign Up Form View
 struct SignUpFormView: View {

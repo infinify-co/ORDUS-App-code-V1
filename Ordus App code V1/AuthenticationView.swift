@@ -82,10 +82,10 @@ struct AuthenticationView: View {
             .navigationBarHidden(true)
         }
         .sheet(isPresented: $showingSignIn) {
-            SignInFormView()
+            SignInView()
         }
         .sheet(isPresented: $showingSignUp) {
-            SignUpFormView()
+            SignUpView()
         }
         .sheet(isPresented: $showingAdminLogin) {
             AdminLoginView()
@@ -94,7 +94,7 @@ struct AuthenticationView: View {
 }
 
 struct AdminLoginView: View {
-    @StateObject private var authManager = AuthenticationManager()
+    @EnvironmentObject var authManager: AuthenticationManager
     @State private var adminUsername = ""
     @State private var adminPassword = ""
     @State private var isLoading = false
@@ -108,7 +108,7 @@ struct AdminLoginView: View {
             VStack(spacing: 0) {
                 // TikTok-style Title
                 VStack(spacing: 0) {
-                    Text("Admin Login")
+                    Text("Team Login")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundColor(.black)
                         .padding(.top, 60)
@@ -117,24 +117,24 @@ struct AdminLoginView: View {
                 
                 // Admin Login Form
                 VStack(spacing: 20) {
-                    // Admin Username Field
+                    // Team Username Field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Admin Username")
+                        Text("Team Username")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.primary)
                         
-                        TextField("Enter admin username", text: $adminUsername)
+                        TextField("Enter team username", text: $adminUsername)
                             .textFieldStyle(OrdusTextFieldStyle())
                             .autocapitalization(.none)
                     }
                     
-                    // Admin Password Field
+                    // Team Password Field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Admin Password")
+                        Text("Team Password")
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(.primary)
                         
-                        SecureField("Enter admin password", text: $adminPassword)
+                        SecureField("Enter team password", text: $adminPassword)
                             .textFieldStyle(OrdusTextFieldStyle())
                     }
                 }
@@ -150,11 +150,11 @@ struct AdminLoginView: View {
                                 ProgressView()
                                     .progressViewStyle(CircularProgressViewStyle(tint: .white))
                                     .scaleEffect(0.8)
-                            } else {
-                                Text("Admin Login")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.white)
-                            }
+                        } else {
+                            Text("Team Login")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
@@ -171,16 +171,30 @@ struct AdminLoginView: View {
                     .disabled(isLoading || adminUsername.isEmpty || adminPassword.isEmpty)
                     .padding(.horizontal, 24)
                     
-                    // Admin Info
+                    // Team Info
                     VStack(spacing: 8) {
-                        Text("Admin Access")
+                        Text("Team Access")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.gray)
                         
-                        Text("Default credentials: admin / admin123")
-                            .font(.system(size: 12))
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
+                        VStack(spacing: 4) {
+                            Text("Available credentials:")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.gray)
+                            
+                            Text("admin / admin123")
+                                .font(.system(size: 12))
+                                .foregroundColor(.gray)
+                            
+                            Text("team / team123")
+                                .font(.system(size: 12))
+                                .foregroundColor(.gray)
+                            
+                            Text("employee / employee123")
+                                .font(.system(size: 12))
+                                .foregroundColor(.gray)
+                        }
+                        .multilineTextAlignment(.center)
                     }
                     .padding(.horizontal, 24)
                 }
@@ -189,34 +203,35 @@ struct AdminLoginView: View {
             .background(Color.white)
             .navigationBarHidden(true)
         }
-        .alert("Admin Login Error", isPresented: $showAlert) {
+        .alert("Team Login Error", isPresented: $showAlert) {
             Button("OK") { }
         } message: {
             Text(alertMessage)
         }
-        .alert("Admin Access Granted", isPresented: $showSuccessAlert) {
+        .alert("Team Access Granted", isPresented: $showSuccessAlert) {
             Button("OK") {
                 dismiss()
             }
         } message: {
-            Text("Welcome, Administrator! You now have full access to the admin panel.")
+            Text("Welcome to the team dashboard! You now have access to company tools and analytics.")
         }
     }
     
     private func adminLogin() {
         isLoading = true
-        
+
         Task {
-            // Simulate admin login - replace with real admin authentication
-            try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 second delay
-            
+            let success = await authManager.teamLogin(
+                username: adminUsername,
+                password: adminPassword
+            )
+
             await MainActor.run {
                 isLoading = false
-                if (adminUsername.lowercased() == "admin" && adminPassword == "admin123") {
-                    // Admin login successful
+                if success {
                     showSuccessAlert = true
                 } else {
-                    alertMessage = "Invalid admin credentials. Please check your username and password."
+                    alertMessage = "Invalid team credentials. Please check your username and password."
                     showAlert = true
                 }
             }

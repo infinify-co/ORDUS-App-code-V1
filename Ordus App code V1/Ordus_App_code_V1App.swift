@@ -27,12 +27,20 @@ struct Ordus_App_code_V1App: App {
 
     var body: some Scene {
         WindowGroup {
-            // Show authentication flow to see sign-in form
+            // Show appropriate view based on authentication status
             if authManager.isAuthenticated {
-                ContentView()
-                    .environmentObject(authManager)
+                if authManager.isTeamMember {
+                    // Show team dashboard for company employees
+                    TeamDashboard()
+                        .environmentObject(authManager)
+                } else {
+                    // Show regular user dashboard
+                    ContentView()
+                        .environmentObject(authManager)
+                }
             } else {
-                AuthenticationView()
+                // Show TikTok-style login interface
+                SignInView()
                     .environmentObject(authManager)
             }
         }
