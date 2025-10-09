@@ -27,12 +27,7 @@ struct Ordus_App_code_V1App: App {
 
     var body: some Scene {
         WindowGroup {
-            // Development: show home screen directly
-            ContentView()
-                .environmentObject(authManager)
-            
-            // To re-enable auth gating, replace the above with:
-            /*
+            // Show authentication flow to see sign-in form
             if authManager.isAuthenticated {
                 ContentView()
                     .environmentObject(authManager)
@@ -40,7 +35,6 @@ struct Ordus_App_code_V1App: App {
                 AuthenticationView()
                     .environmentObject(authManager)
             }
-            */
         }
         .modelContainer(sharedModelContainer)
     }

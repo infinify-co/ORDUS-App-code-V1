@@ -95,20 +95,39 @@ struct AuthenticationView: View {
 
 struct AdminLoginView: View {
     @StateObject private var authManager = AuthenticationManager()
+    @State private var adminUsername = ""
     @State private var adminPassword = ""
     @State private var isLoading = false
     @State private var showAlert = false
     @State private var alertMessage = ""
+    @State private var showSuccessAlert = false
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 32) {
-                // Header
-                OrdusModalHeader(title: "ORDUS.", subtitle: "Admin Login")
+            VStack(spacing: 0) {
+                // TikTok-style Title
+                VStack(spacing: 0) {
+                    Text("Admin Login")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.top, 60)
+                        .padding(.bottom, 40)
+                }
                 
                 // Admin Login Form
                 VStack(spacing: 20) {
+                    // Admin Username Field
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Admin Username")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        
+                        TextField("Enter admin username", text: $adminUsername)
+                            .textFieldStyle(OrdusTextFieldStyle())
+                            .autocapitalization(.none)
+                    }
+                    
                     // Admin Password Field
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Admin Password")
@@ -121,51 +140,66 @@ struct AdminLoginView: View {
                 }
                 .padding(.horizontal, 24)
                 
-                // Admin Login Button
-                Button(action: adminLogin) {
-                    HStack {
-                        if isLoading {
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                .scaleEffect(0.8)
-                        } else {
-                            Text("Login")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(.white)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(
-                        LinearGradient(
-                            colors: [Color.blue, Color.blue.opacity(0.8)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .cornerRadius(28)
-                    .shadow(color: Color.blue.opacity(0.3), radius: 8, x: 0, y: 4)
-                }
-                .disabled(isLoading || adminPassword.isEmpty)
-                .padding(.horizontal, 24)
+                Spacer()
                 
-                Spacer(minLength: 40)
-            }
-            .background(Color(uiColor: .systemGray6))
-            .navigationTitle("Admin Login")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
+                // Admin Login Button
+                VStack(spacing: 16) {
+                    Button(action: adminLogin) {
+                        HStack {
+                            if isLoading {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .scaleEffect(0.8)
+                            } else {
+                                Text("Admin Login")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundColor(.white)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(
+                            LinearGradient(
+                                colors: [Color.red, Color.red.opacity(0.8)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .cornerRadius(28)
+                        .shadow(color: Color.red.opacity(0.3), radius: 8, x: 0, y: 4)
                     }
+                    .disabled(isLoading || adminUsername.isEmpty || adminPassword.isEmpty)
+                    .padding(.horizontal, 24)
+                    
+                    // Admin Info
+                    VStack(spacing: 8) {
+                        Text("Admin Access")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.gray)
+                        
+                        Text("Default credentials: admin / admin123")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 24)
                 }
+                .padding(.bottom, 40)
             }
+            .background(Color.white)
+            .navigationBarHidden(true)
         }
         .alert("Admin Login Error", isPresented: $showAlert) {
             Button("OK") { }
         } message: {
             Text(alertMessage)
+        }
+        .alert("Admin Access Granted", isPresented: $showSuccessAlert) {
+            Button("OK") {
+                dismiss()
+            }
+        } message: {
+            Text("Welcome, Administrator! You now have full access to the admin panel.")
         }
     }
     
@@ -174,16 +208,15 @@ struct AdminLoginView: View {
         
         Task {
             // Simulate admin login - replace with real admin authentication
-            try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
+            try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 second delay
             
             await MainActor.run {
                 isLoading = false
-                if adminPassword == "admin123" {
+                if (adminUsername.lowercased() == "admin" && adminPassword == "admin123") {
                     // Admin login successful
-                    dismiss()
-                    // Here you would navigate to admin dashboard
+                    showSuccessAlert = true
                 } else {
-                    alertMessage = "Invalid admin password. Please try again."
+                    alertMessage = "Invalid admin credentials. Please check your username and password."
                     showAlert = true
                 }
             }
@@ -300,182 +333,6 @@ struct SignInFormView: View {
     }
 }
 
-struct SignUpFormView: View {
-    @StateObject private var authManager = AuthenticationManager()
-    @State private var name = ""
-    @State private var password = ""
-    @State private var confirmPassword = ""
-    @State private var phoneNumber = ""
-    @State private var isLoading = false
-    @State private var showAlert = false
-    @State private var alertMessage = ""
-    @State private var agreeToTerms = false
-    @Environment(\.dismiss) private var dismiss
-    
-    var body: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 32) {
-                    // Header
-                    OrdusModalHeader(title: "ORDUS.", subtitle: "Create your account")
-                    
-                    // Sign Up Form
-                    VStack(spacing: 20) {
-                        // Phone Number Field
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Phone Number")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.primary)
-                            
-                            TextField("Enter your phone number", text: $phoneNumber)
-                                .textFieldStyle(OrdusTextFieldStyle())
-                                .keyboardType(.phonePad)
-                        }
-                        
-                        // Name Field
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Full Name")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.primary)
-                            
-                            TextField("Enter your full name", text: $name)
-                                .textFieldStyle(OrdusTextFieldStyle())
-                        }
-                        
-                        // Password Field
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Password")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.primary)
-                            
-                            SecureField("Create a password", text: $password)
-                                .textFieldStyle(OrdusTextFieldStyle())
-                        }
-                        
-                        // Confirm Password Field
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Confirm Password")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.primary)
-                            
-                            SecureField("Confirm your password", text: $confirmPassword)
-                                .textFieldStyle(OrdusTextFieldStyle())
-                        }
-                        
-                        // Password Requirements
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Password must be at least 6 characters long")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    
-                    // Terms Agreement
-                    HStack(alignment: .top, spacing: 12) {
-                        Button(action: { agreeToTerms.toggle() }) {
-                            Image(systemName: agreeToTerms ? "checkmark.square.fill" : "square")
-                                .foregroundColor(agreeToTerms ? .blue : .gray)
-                                .font(.system(size: 16))
-                        }
-                        
-                        Text("I agree to the Terms of Service and Privacy Policy")
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.leading)
-                    }
-                    .padding(.horizontal, 24)
-                    
-                    // Sign Up Button
-                    Button(action: signUp) {
-                        HStack {
-                            if isLoading {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                    .scaleEffect(0.8)
-                            } else {
-                                Text("Sign Up")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.white)
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(
-                            LinearGradient(
-                                colors: [Color.blue, Color.blue.opacity(0.8)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .cornerRadius(28)
-                        .shadow(color: Color.blue.opacity(0.3), radius: 8, x: 0, y: 4)
-                    }
-                    .disabled(isLoading || !isFormValid)
-                    .padding(.horizontal, 24)
-                    
-                    Spacer(minLength: 40)
-                }
-            }
-            .background(Color(uiColor: .systemGray6))
-            .navigationTitle("Sign Up")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .alert("Sign Up Error", isPresented: $showAlert) {
-            Button("OK") { }
-        } message: {
-            Text(alertMessage)
-        }
-    }
-    
-    private var isFormValid: Bool {
-        !name.isEmpty &&
-        !password.isEmpty &&
-        !confirmPassword.isEmpty &&
-        !phoneNumber.isEmpty &&
-        password == confirmPassword &&
-        password.count >= 6 &&
-        agreeToTerms
-    }
-    
-    private func signUp() {
-        isLoading = true
-        
-        Task {
-            let success = await authManager.signUp(
-                password: password,
-                confirmPassword: confirmPassword,
-                name: name,
-                phoneNumber: phoneNumber
-            )
-            
-            await MainActor.run {
-                isLoading = false
-                if success {
-                    dismiss()
-                } else {
-                    if password != confirmPassword {
-                        alertMessage = "Passwords do not match. Please try again."
-                    } else if password.count < 6 {
-                        alertMessage = "Password must be at least 6 characters long."
-                    } else if phoneNumber.isEmpty {
-                        alertMessage = "Please enter a valid phone number."
-                    } else {
-                        alertMessage = "Failed to create account. Please try again."
-                    }
-                    showAlert = true
-                }
-            }
-        }
-    }
-}
 
 struct OrdusTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
