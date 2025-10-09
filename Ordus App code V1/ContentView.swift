@@ -2131,6 +2131,9 @@ private struct PlanView: View {
                     }
                 }
                 
+                // Stara AI Banner
+                StaraAIBanner()
+                
                 VStack(spacing: 12) {
                     ForEach(projects.indices, id: \.self) { index in
                         Button {
@@ -3253,6 +3256,911 @@ private struct TimeZoneRow: View {
             .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct StaraAIBanner: View {
+    @State private var showingForm = false
+    
+    var body: some View {
+        Button {
+            showingForm = true
+        } label: {
+            HStack(spacing: 12) {
+                // AI Icon
+                Image(systemName: "brain.head.profile")
+                    .font(.system(size: 20))
+                    .foregroundColor(.purple)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Idea generation")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.primary)
+                    
+                    Text("Powered by Stara AI")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                // Sparkle icon
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16))
+                    .foregroundColor(.purple)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(
+                        LinearGradient(
+                            gradient: Gradient(colors: [Color.purple.opacity(0.1), Color.blue.opacity(0.05)]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.purple.opacity(0.2), lineWidth: 1)
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showingForm) {
+            ContentCreationForm()
+        }
+    }
+}
+
+private struct ContentCreationForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var contentType: String = ""
+    @State private var showingVoiceInput = false
+    @State private var showingIdeasGallery = false
+    
+    var body: some View {
+        NavigationView {
+            if showingIdeasGallery {
+                IdeasGalleryView(contentType: contentType) {
+                    showingIdeasGallery = false
+                }
+            } else {
+                VStack(spacing: 32) {
+                    // Header
+                    VStack(spacing: 16) {
+                        // AI Icon
+                        Image(systemName: "brain.head.profile")
+                            .font(.system(size: 40))
+                            .foregroundColor(.purple)
+                            .padding(.top, 20)
+                        
+                        Text("What type of content do you make?")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(.primary)
+                    }
+                    
+                    // Input Section
+                    VStack(spacing: 16) {
+                        HStack(spacing: 12) {
+                            // Plus icon
+                            Image(systemName: "plus")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                            
+                            // Text input
+                            TextField("Answer here", text: $contentType)
+                                .font(.system(size: 16))
+                                .textFieldStyle(.plain)
+                                .onSubmit {
+                                    if !contentType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        showingIdeasGallery = true
+                                    }
+                                }
+                            
+                            Spacer()
+                            
+                            // Voice input button
+                            Button {
+                                showingVoiceInput.toggle()
+                            } label: {
+                                Image(systemName: "mic")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(.gray)
+                            }
+                            
+                            // Waveform icon
+                            Image(systemName: "waveform")
+                                .font(.system(size: 16))
+                                .foregroundColor(.gray)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(Color.gray.opacity(0.1))
+                                )
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.white)
+                                .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
+                        )
+                        .padding(.horizontal, 20)
+                    }
+                    
+                    Spacer()
+                    
+                    // Submit Button
+                    Button {
+                        showingIdeasGallery = true
+                    } label: {
+                        HStack {
+                            Text("Generate Ideas")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("(or press Enter)")
+                                .font(.system(size: 14, weight: .medium))
+                                .opacity(0.8)
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(
+                                    LinearGradient(
+                                        gradient: Gradient(colors: [Color.purple, Color.blue]),
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        )
+                    }
+                    .disabled(contentType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(contentType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1.0)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 40)
+                }
+                .background(Color.white)
+                .navigationTitle("Stara AI")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            dismiss()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct IdeasGalleryView: View {
+    let contentType: String
+    let onBack: () -> Void
+    @State private var ideas: [IdeaCard] = []
+    @State private var scrollOffset: CGFloat = 0
+    @State private var currentBatch: Int = 0
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // Header
+            HStack {
+                Button {
+                    onBack()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.purple)
+                }
+                
+                Spacer()
+                
+                VStack(spacing: 4) {
+                    Text("AI Ideas")
+                        .font(.title2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.primary)
+                    
+                    Text("Based on: \(contentType.isEmpty ? "Your content" : contentType)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                // Placeholder for symmetry
+                Color.clear
+                    .frame(width: 18, height: 18)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 20)
+            
+            // Ideas Gallery with continuous waterfall effect
+            GeometryReader { geometry in
+                ScrollView {
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 8),
+                        GridItem(.flexible(), spacing: 8),
+                        GridItem(.flexible(), spacing: 8)
+                    ], spacing: 12) {
+                        ForEach(ideas.indices, id: \.self) { index in
+                            SimplifiedIdeaCardView(idea: ideas[index])
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .offset(y: scrollOffset)
+                }
+                .disabled(true) // Disable manual scrolling
+            }
+        }
+        .background(Color.white)
+        .onAppear {
+            generateInitialIdeas()
+            startWaterfallAnimation()
+            scheduleIdeaRefresh()
+        }
+    }
+    
+    private func generateInitialIdeas() {
+        ideas = generateNewIdeasBatch()
+    }
+    
+    private func scheduleIdeaRefresh() {
+        // Refresh ideas every 30 seconds (when animation completes a cycle)
+        Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { _ in
+            withAnimation(.linear(duration: 1.0)) {
+                // Reset scroll position
+                scrollOffset = 0
+            }
+            
+            // Generate new batch of ideas
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                currentBatch += 1
+                ideas = generateRephrasedIdeasBatch()
+                startWaterfallAnimation()
+            }
+        }
+    }
+    
+    private func generateNewIdeasBatch() -> [IdeaCard] {
+        let allIdeas = [
+            "Interactive Tutorial Series",
+            "Behind-the-Scenes Content",
+            "User-Generated Challenges",
+            "Educational Infographics",
+            "Live Q&A Sessions",
+            "Product Showcase Videos",
+            "Trending Topic Discussions",
+            "Collaboration Ideas",
+            "Seasonal Content Themes",
+            "Community Spotlights",
+            "Expert Interviews",
+            "How-To Guides",
+            "Case Study Breakdowns",
+            "Industry News Analysis",
+            "Creative Challenges",
+            "Storytelling Series",
+            "Data Visualization",
+            "Interactive Polls",
+            "Guest Features",
+            "Problem-Solution Content",
+            "Comparison Reviews",
+            "Timeline Stories",
+            "Before & After Content",
+            "Day-in-the-Life Series",
+            "Tips & Tricks Compilation"
+        ]
+        
+        // Shuffle and pick random 15 ideas each time
+        return allIdeas.shuffled().prefix(15).enumerated().map { index, title in
+            IdeaCard(
+                id: UUID(),
+                title: title,
+                description: generateDescription(for: title),
+                category: getCategory(for: title),
+                color: getColor(for: index)
+            )
+        }
+    }
+    
+    private func generateRephrasedIdeasBatch() -> [IdeaCard] {
+        let allIdeas = [
+            "Interactive Tutorial Series",
+            "Behind-the-Scenes Content",
+            "User-Generated Challenges",
+            "Educational Infographics",
+            "Live Q&A Sessions",
+            "Product Showcase Videos",
+            "Trending Topic Discussions",
+            "Collaboration Ideas",
+            "Seasonal Content Themes",
+            "Community Spotlights",
+            "Expert Interviews",
+            "How-To Guides",
+            "Case Study Breakdowns",
+            "Industry News Analysis",
+            "Creative Challenges",
+            "Storytelling Series",
+            "Data Visualization",
+            "Interactive Polls",
+            "Guest Features",
+            "Problem-Solution Content",
+            "Comparison Reviews",
+            "Timeline Stories",
+            "Before & After Content",
+            "Day-in-the-Life Series",
+            "Tips & Tricks Compilation"
+        ]
+        
+        // Shuffle and pick random 15 ideas each time with rephrased descriptions
+        return allIdeas.shuffled().prefix(15).enumerated().map { index, title in
+            IdeaCard(
+                id: UUID(),
+                title: title,
+                description: generateRephrasedDescription(for: title),
+                category: getCategory(for: title),
+                color: getColor(for: index)
+            )
+        }
+    }
+    
+    
+    private func generateDescription(for title: String) -> String {
+        let descriptions: [String: String] = [
+            "Interactive Tutorial Series": "Create step-by-step video guides that teach your audience new skills. Break down complex topics into digestible lessons with hands-on exercises and real-world examples. Perfect for building authority and providing genuine value.",
+            
+            "Behind-the-Scenes Content": "Share the authentic process behind your work - from planning to execution. Show the failures, learning moments, and personal insights that make your brand relatable and trustworthy.",
+            
+            "User-Generated Challenges": "Launch community challenges that encourage your audience to create content using your products or services. This builds engagement, creates social proof, and generates authentic content for your brand.",
+            
+            "Educational Infographics": "Transform complex data and concepts into visually appealing, easy-to-understand graphics. These are highly shareable and establish you as a thought leader in your industry.",
+            
+            "Live Q&A Sessions": "Host regular live sessions where you answer audience questions in real-time. This creates direct connection, builds community, and allows for immediate feedback and interaction.",
+            
+            "Product Showcase Videos": "Create compelling video content that highlights your product features, benefits, and use cases. Focus on storytelling and emotional connection rather than just listing features.",
+            
+            "Trending Topic Discussions": "Comment on current industry trends and news while adding your unique perspective. This keeps your content timely and relevant while positioning you as an industry expert.",
+            
+            "Collaboration Ideas": "Partner with other creators, brands, or influencers in your niche. Collaborations expand your reach, bring fresh perspectives, and create cross-promotional opportunities.",
+            
+            "Seasonal Content Themes": "Align your content with holidays, seasons, or cultural events. This creates timely, relevant content that resonates with your audience's current interests and activities.",
+            
+            "Community Spotlights": "Feature and celebrate your most engaged community members. This builds loyalty, encourages participation, and shows appreciation for your audience.",
+            
+            "Expert Interviews": "Conduct interviews with industry experts, thought leaders, or successful individuals. This provides valuable insights to your audience while expanding your network and credibility.",
+            
+            "How-To Guides": "Create comprehensive, actionable guides that solve specific problems your audience faces. Focus on providing step-by-step instructions with clear outcomes and results.",
+            
+            "Case Study Breakdowns": "Share detailed case studies of successful projects, campaigns, or strategies. Include specific metrics, challenges faced, and lessons learned to provide real value.",
+            
+            "Industry News Analysis": "Provide thoughtful commentary on industry developments and news. Add your unique insights and predictions to help your audience understand the implications.",
+            
+            "Creative Challenges": "Design fun, creative challenges that encourage your audience to participate and share their results. These create engagement and user-generated content while being entertaining."
+        ]
+        
+        return descriptions[title] ?? "A compelling content idea that will engage your audience and drive meaningful interactions. This concept combines creativity with strategic thinking to deliver value while building your brand presence."
+    }
+    
+    private func generateRephrasedDescription(for title: String) -> String {
+        let rephrasedDescriptions: [String: [String]] = [
+            "Interactive Tutorial Series": [
+                "Build a comprehensive video series that walks viewers through complex processes step by step. Focus on practical applications and real-world scenarios that help your audience master new skills and gain confidence in their abilities.",
+                "Develop an engaging educational series that breaks down intricate topics into manageable segments. Use clear demonstrations and practical examples to ensure your viewers can follow along and apply what they learn immediately.",
+                "Create detailed instructional content that transforms complex subjects into accessible learning experiences. Emphasize hands-on practice and provide actionable takeaways that viewers can implement right away."
+            ],
+            "Behind-the-Scenes Content": [
+                "Document your authentic creative journey, sharing both successes and setbacks. Reveal the human side of your process, including brainstorming sessions, failed attempts, and breakthrough moments that shaped your final work.",
+                "Take your audience on an intimate tour of your creative process. Show the messy, imperfect reality behind polished results, including the challenges, pivots, and unexpected discoveries along the way.",
+                "Share genuine moments from your creative workflow, from initial concept to final execution. Include personal reflections, lessons learned, and the emotional journey that accompanies bringing ideas to life."
+            ],
+            "User-Generated Challenges": [
+                "Launch engaging community initiatives that inspire your audience to create and share their own content. Design challenges that align with your brand values while encouraging creativity and authentic participation.",
+                "Create fun, interactive campaigns that motivate your community to showcase their talents. Develop challenges that are accessible yet meaningful, fostering connection and building a sense of belonging among participants.",
+                "Design creative contests that invite your audience to contribute their unique perspectives. Focus on challenges that highlight individual creativity while reinforcing your brand's core message and values."
+            ],
+            "Educational Infographics": [
+                "Transform complex data and concepts into visually stunning, easy-to-understand graphics. Create shareable content that distills important information into digestible, visually appealing formats that educate and inform your audience.",
+                "Develop compelling visual content that makes intricate topics accessible to everyone. Use striking design elements and clear typography to present information in ways that are both educational and visually engaging.",
+                "Craft informative graphics that break down sophisticated concepts into simple, memorable visuals. Focus on creating content that people want to share, combining educational value with strong visual appeal."
+            ],
+            "Live Q&A Sessions": [
+                "Host interactive live events where you connect directly with your audience in real-time. Answer questions, provide insights, and create genuine conversations that build trust and deepen community relationships.",
+                "Create intimate live experiences that allow for authentic interaction and immediate feedback. Use these sessions to address audience concerns, share expertise, and foster meaningful connections with your community.",
+                "Organize engaging live discussions that provide value through direct audience interaction. Focus on creating a welcoming environment where questions are encouraged and insights are shared openly."
+            ],
+            "Product Showcase Videos": [
+                "Create compelling video content that highlights your product's unique value proposition through storytelling. Focus on demonstrating real-world benefits and emotional connections rather than just listing features.",
+                "Develop engaging product demonstrations that show your offerings in action. Use narrative techniques to help viewers envision how your products can solve their problems and enhance their lives.",
+                "Produce authentic product stories that connect with viewers on an emotional level. Show how your offerings make a difference in people's lives through genuine testimonials and real-world applications."
+            ],
+            "Trending Topic Discussions": [
+                "Engage with current industry trends and news while adding your unique perspective and insights. Position yourself as a thoughtful voice that helps your audience understand the implications of what's happening.",
+                "Provide thoughtful commentary on trending topics in your field, offering analysis that goes beyond surface-level observations. Help your audience understand the deeper meaning and potential impact of current events.",
+                "Share your expert take on what's trending in your industry, providing context and analysis that helps your audience stay informed and make sense of rapid changes and developments."
+            ],
+            "Collaboration Ideas": [
+                "Partner with other creators, brands, or industry leaders to create content that combines different perspectives and expertise. Focus on collaborations that bring genuine value to both audiences and create win-win opportunities.",
+                "Develop strategic partnerships that expand your reach while providing fresh content angles. Work with others who share your values and can help you reach new audiences with authentic, valuable content.",
+                "Create meaningful partnerships that leverage different strengths and audiences. Focus on collaborations that feel natural and provide genuine value rather than forced promotional content."
+            ],
+            "Seasonal Content Themes": [
+                "Align your content strategy with holidays, seasons, and cultural events that resonate with your audience. Create timely, relevant content that capitalizes on current interests and seasonal trends.",
+                "Develop content that taps into the energy and sentiment of different times of year. Use seasonal themes to create timely, engaging content that feels current and relevant to your audience's lives.",
+                "Create content that celebrates and reflects the changing seasons and cultural moments. Use these opportunities to connect with your audience through shared experiences and seasonal traditions."
+            ],
+            "Community Spotlights": [
+                "Highlight and celebrate the amazing people in your community who contribute value and engagement. Showcase their stories, achievements, and contributions to create a sense of appreciation and belonging.",
+                "Feature community members who exemplify your brand values and contribute positively to the group. Use these spotlights to strengthen community bonds and encourage continued participation.",
+                "Recognize and appreciate the individuals who make your community special. Share their stories and achievements to foster a sense of pride and connection among all community members."
+            ],
+            "Expert Interviews": [
+                "Conduct insightful conversations with industry experts and thought leaders who can provide valuable perspectives to your audience. Focus on extracting practical insights and actionable advice from these discussions.",
+                "Host engaging interviews with knowledgeable professionals who can share expertise and insights. Create conversations that provide genuine value while showcasing your network and credibility.",
+                "Facilitate meaningful discussions with experts who can educate and inspire your audience. Use these interviews to provide access to knowledge and perspectives that might not be readily available elsewhere."
+            ],
+            "How-To Guides": [
+                "Create comprehensive, step-by-step guides that help your audience solve specific problems or achieve particular goals. Focus on clarity and actionable advice that leads to real results.",
+                "Develop detailed instructional content that breaks down complex processes into manageable steps. Ensure your guides are thorough enough that readers can successfully complete tasks without additional help.",
+                "Produce practical guides that address common challenges your audience faces. Focus on creating content that provides immediate value and helps people accomplish their goals more effectively."
+            ],
+            "Case Study Breakdowns": [
+                "Share detailed analyses of successful projects, campaigns, or strategies that provide real-world insights. Include specific metrics, challenges faced, and lessons learned to offer genuine value to your audience.",
+                "Present in-depth examinations of real projects that demonstrate successful strategies and approaches. Focus on transparency about both successes and failures to provide authentic, valuable insights.",
+                "Create comprehensive case studies that show the complete journey from concept to results. Include honest assessments of what worked, what didn't, and what could be improved for future projects."
+            ],
+            "Industry News Analysis": [
+                "Provide thoughtful commentary on industry developments and news that helps your audience understand the broader implications. Add your unique insights and predictions to help people navigate changing landscapes.",
+                "Offer expert analysis of industry trends and news that goes beyond surface-level reporting. Help your audience understand how current events might affect their work and future opportunities.",
+                "Share your perspective on industry developments while providing context and analysis that helps your audience make informed decisions. Focus on connecting current events to practical implications."
+            ],
+            "Creative Challenges": [
+                "Design fun, engaging challenges that encourage your audience to participate and share their creative work. Focus on activities that are enjoyable while also building community and showcasing individual talents.",
+                "Create entertaining creative exercises that inspire participation and generate user-generated content. Develop challenges that are accessible to all skill levels while encouraging creativity and self-expression.",
+                "Develop interactive creative activities that bring your community together through shared experiences. Focus on challenges that celebrate individual creativity while fostering a sense of community connection."
+            ],
+            "Storytelling Series": [
+                "Develop compelling narrative content that connects with your audience on an emotional level. Use storytelling techniques to make your message more memorable and impactful.",
+                "Create engaging story-driven content that helps your audience relate to your brand and values. Focus on authentic narratives that resonate with your audience's experiences and aspirations.",
+                "Build a series of connected stories that deepen your audience's understanding of your brand and mission. Use narrative techniques to create emotional connections and memorable experiences."
+            ],
+            "Data Visualization": [
+                "Transform complex data into compelling visual stories that make information accessible and engaging. Focus on creating visualizations that reveal insights and tell meaningful stories through data.",
+                "Create informative data visualizations that help your audience understand trends and patterns. Use design principles to make data not just informative but also visually appealing and memorable.",
+                "Develop data-driven visual content that provides insights while being aesthetically pleasing. Focus on visualizations that make complex information easy to understand and share."
+            ],
+            "Interactive Polls": [
+                "Create engaging interactive content that encourages audience participation and provides insights into their preferences and opinions. Use polls to gather feedback while creating opportunities for community engagement.",
+                "Develop interactive voting experiences that give your audience a voice while providing you with valuable insights. Focus on polls that are fun and relevant to your community's interests.",
+                "Design engaging interactive content that allows your audience to participate in decision-making. Use polls to create a sense of community ownership while gathering useful feedback."
+            ],
+            "Guest Features": [
+                "Showcase interesting individuals who can provide fresh perspectives and valuable insights to your audience. Focus on guests who align with your values and can contribute meaningfully to your community.",
+                "Host compelling guests who bring unique experiences and expertise to your platform. Create features that provide value to your audience while building relationships with interesting people.",
+                "Feature diverse voices and perspectives that enrich your content and provide new insights. Focus on guests who can share valuable experiences and knowledge with your audience."
+            ],
+            "Problem-Solution Content": [
+                "Address common challenges your audience faces by providing practical solutions and actionable advice. Focus on content that directly helps people overcome obstacles and achieve their goals.",
+                "Create content that identifies problems and offers clear, practical solutions. Focus on addressing real pain points your audience experiences while providing genuine value.",
+                "Develop problem-solving content that helps your audience navigate challenges more effectively. Focus on solutions that are practical, actionable, and genuinely helpful."
+            ],
+            "Comparison Reviews": [
+                "Provide thorough, unbiased comparisons that help your audience make informed decisions. Focus on highlighting pros and cons while offering clear recommendations based on different needs and preferences.",
+                "Create comprehensive comparison content that breaks down options in detail. Focus on helping your audience understand the trade-offs and make choices that align with their specific requirements.",
+                "Develop detailed comparison guides that provide honest assessments of different options. Focus on helping your audience understand which choices work best for different situations and preferences."
+            ],
+            "Timeline Stories": [
+                "Tell compelling stories through chronological narratives that show development, progress, or transformation over time. Use timelines to create engaging content that reveals interesting patterns and insights.",
+                "Create narrative content that follows a chronological progression to tell meaningful stories. Focus on timelines that reveal interesting developments and provide insights into processes and outcomes.",
+                "Develop story-driven content that uses time as a narrative device to show change and development. Focus on timelines that are engaging and reveal interesting insights about progress and transformation."
+            ],
+            "Before & After Content": [
+                "Showcase transformations and improvements through compelling before and after comparisons. Focus on demonstrating real results and the processes that led to meaningful change.",
+                "Create powerful visual content that demonstrates the impact of your work or products. Focus on authentic transformations that show genuine improvement and positive change.",
+                "Develop compelling content that highlights the journey from initial state to final result. Focus on showcasing real transformations that inspire and demonstrate the value of your approach."
+            ],
+            "Day-in-the-Life Series": [
+                "Provide authentic glimpses into daily routines and experiences that your audience can relate to. Focus on content that feels genuine and helps people understand different perspectives and lifestyles.",
+                "Share realistic portrayals of daily life that connect with your audience's experiences. Focus on content that feels authentic and provides insights into different ways of living and working.",
+                "Create relatable content that shows the reality of daily life in different contexts. Focus on authentic portrayals that help your audience understand different experiences and perspectives."
+            ],
+            "Tips & Tricks Compilation": [
+                "Gather and share practical advice and shortcuts that can help your audience work more efficiently. Focus on tips that are immediately applicable and provide genuine value.",
+                "Compile useful advice and techniques that can save time and improve results. Focus on tips that are practical, easy to implement, and genuinely helpful for your audience.",
+                "Create collections of practical advice that address common challenges and improve efficiency. Focus on tips that are actionable and provide immediate value to your audience."
+            ]
+        ]
+        
+        let variations = rephrasedDescriptions[title] ?? [
+            "An innovative approach to content creation that will captivate your audience and drive meaningful engagement. This strategy combines creative thinking with practical implementation to deliver exceptional results.",
+            "A fresh perspective on content development that focuses on authentic connection and genuine value delivery. This concept leverages creativity and strategic planning to create compelling experiences.",
+            "An effective content strategy that emphasizes audience engagement through thoughtful design and meaningful storytelling. This approach combines innovation with proven techniques to achieve outstanding outcomes."
+        ]
+        
+        return variations.randomElement() ?? "A compelling content idea that will engage your audience and drive meaningful interactions. This concept combines creativity with strategic thinking to deliver value while building your brand presence."
+    }
+    
+    private func getCategory(for title: String) -> String {
+        if title.contains("Tutorial") || title.contains("How-To") || title.contains("Educational") {
+            return "Education"
+        } else if title.contains("Behind") || title.contains("Day-in") || title.contains("Story") {
+            return "Lifestyle"
+        } else if title.contains("Live") || title.contains("Q&A") || title.contains("Interactive") {
+            return "Interactive"
+        } else if title.contains("Trending") || title.contains("News") || title.contains("Analysis") {
+            return "Trending"
+        } else {
+            return "Creative"
+        }
+    }
+    
+    private func getColor(for index: Int) -> Color {
+        let colors: [Color] = [.purple, .blue, .green, .orange, .pink, .teal, .indigo, .red]
+        return colors[index % colors.count]
+    }
+    
+    private func startWaterfallAnimation() {
+        // Start the continuous waterfall animation
+        withAnimation(.linear(duration: 30.0).repeatForever(autoreverses: false)) {
+            scrollOffset = -3000 // Scroll down continuously
+        }
+    }
+}
+
+private struct IdeaCard {
+    let id: UUID
+    let title: String
+    let description: String
+    let category: String
+    let color: Color
+}
+
+private struct IdeaCardView: View {
+    let idea: IdeaCard
+    @State private var showingMenu = false
+    @State private var showingProjectCreation = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Header with Category Badge and Menu
+            HStack {
+                Text(idea.category)
+                    .font(.caption2)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(idea.color)
+                    )
+                
+                Spacer()
+                
+                // Three dot menu
+                Menu {
+                    Button {
+                        showingProjectCreation = true
+                    } label: {
+                        Label("Create New Project", systemImage: "plus.circle")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.gray)
+                        .padding(4)
+                }
+            }
+            
+            // Title - Made more prominent
+            Text(idea.title)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            
+            // Description - More visible and detailed
+            Text(idea.description)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.secondary)
+                .lineLimit(4)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            
+            Spacer()
+            
+            // Action Button - Made more prominent
+            Button {
+                // Handle idea selection
+            } label: {
+                HStack {
+                    Text("Use Idea")
+                        .font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundColor(idea.color)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(idea.color.opacity(0.1))
+                )
+            }
+        }
+        .padding(14)
+        .frame(height: 160)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 3)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(idea.color.opacity(0.2), lineWidth: 1)
+                )
+        )
+        .sheet(isPresented: $showingProjectCreation) {
+            ProjectCreationView(idea: idea)
+        }
+    }
+}
+
+private struct SimplifiedIdeaCardView: View {
+    let idea: IdeaCard
+    @State private var showingProjectCreation = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Three dot menu in top right
+            HStack {
+                Spacer()
+                
+                Menu {
+                    Button {
+                        showingProjectCreation = true
+                    } label: {
+                        Label("Create New Project", systemImage: "plus.circle")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.gray)
+                        .padding(4)
+                }
+            }
+            
+            // Simple description text
+            Text(idea.description)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(.primary)
+                .lineLimit(6)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            
+            Spacer()
+        }
+        .padding(12)
+        .frame(height: 140)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.06), radius: 4, x: 0, y: 2)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.gray.opacity(0.15), lineWidth: 1)
+                )
+        )
+        .sheet(isPresented: $showingProjectCreation) {
+            ProjectCreationView(idea: idea)
+        }
+    }
+}
+
+private struct ProjectCreationView: View {
+    let idea: IdeaCard
+    @Environment(\.dismiss) private var dismiss
+    @State private var projectTitle: String = ""
+    @State private var projectDescription: String = ""
+    @State private var projectGoals: String = ""
+    @State private var targetAudience: String = ""
+    @State private var timeline: String = ""
+    @State private var resources: String = ""
+    
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 24) {
+                    // Header with idea info
+                    VStack(spacing: 16) {
+                        HStack {
+                            Circle()
+                                .fill(idea.color)
+                                .frame(width: 12, height: 12)
+                            
+                            Text(idea.category)
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                                .foregroundColor(idea.color)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .fill(idea.color.opacity(0.1))
+                                )
+                            
+                            Spacer()
+                        }
+                        
+                        Text(idea.title)
+                            .font(.title2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.primary)
+                            .multilineTextAlignment(.leading)
+                        
+                        Text(idea.description)
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .padding(20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(idea.color.opacity(0.05))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(idea.color.opacity(0.2), lineWidth: 1)
+                            )
+                    )
+                    
+                    // Project Details Form
+                    VStack(spacing: 20) {
+                        // Project Title
+                        FormField(
+                            title: "Project Title",
+                            placeholder: "Enter your project name",
+                            text: $projectTitle,
+                            icon: "textformat"
+                        )
+                        
+                        // Project Description
+                        FormField(
+                            title: "Project Description",
+                            placeholder: "Describe your project in detail",
+                            text: $projectDescription,
+                            icon: "doc.text",
+                            isMultiline: true
+                        )
+                        
+                        // Project Goals
+                        FormField(
+                            title: "Goals & Objectives",
+                            placeholder: "What do you want to achieve?",
+                            text: $projectGoals,
+                            icon: "target",
+                            isMultiline: true
+                        )
+                        
+                        // Target Audience
+                        FormField(
+                            title: "Target Audience",
+                            placeholder: "Who is this for?",
+                            text: $targetAudience,
+                            icon: "person.3"
+                        )
+                        
+                        // Timeline
+                        FormField(
+                            title: "Timeline",
+                            placeholder: "When do you want to complete this?",
+                            text: $timeline,
+                            icon: "calendar"
+                        )
+                        
+                        // Resources Needed
+                        FormField(
+                            title: "Resources Needed",
+                            placeholder: "What tools, people, or materials do you need?",
+                            text: $resources,
+                            icon: "wrench.and.screwdriver",
+                            isMultiline: true
+                        )
+                    }
+                    
+                    // Create Project Button
+                    Button {
+                        // Handle project creation
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Image(systemName: "plus.circle.fill")
+                            Text("Create Project")
+                        }
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(
+                                    LinearGradient(
+                                        gradient: Gradient(colors: [idea.color, idea.color.opacity(0.8)]),
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        )
+                    }
+                    .padding(.top, 20)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 40)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Create Project")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear {
+            projectTitle = idea.title
+        }
+    }
+}
+
+private struct FormField: View {
+    let title: String
+    let placeholder: String
+    @Binding var text: String
+    let icon: String
+    var isMultiline: Bool = false
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: icon)
+                    .font(.system(size: 14))
+                    .foregroundColor(.blue)
+                    .frame(width: 16)
+                
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.primary)
+            }
+            
+            if isMultiline {
+                TextEditor(text: $text)
+                    .font(.system(size: 14))
+                    .frame(minHeight: 80)
+                    .padding(12)
+                    .background(Color.white)
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                    )
+            } else {
+                TextField(placeholder, text: $text)
+                    .font(.system(size: 14))
+                    .padding(12)
+                    .background(Color.white)
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                    )
+            }
+        }
     }
 }
 
