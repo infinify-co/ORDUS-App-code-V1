@@ -12,6 +12,7 @@ struct AuthenticationView: View {
     @State private var showingSignIn = false
     @State private var showingSignUp = false
     @State private var showingAdminLogin = false
+    @State private var showingAffiliateAccess = false
     
     var body: some View {
         NavigationView {
@@ -63,18 +64,33 @@ struct AuthenticationView: View {
                 
                 Spacer()
                 
-                // Bottom Section - Admin Login (horizontal)
-                HStack(spacing: 6) {
-                    Text("Admin")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
-                    Button(action: { showingAdminLogin = true }) {
-                        Text("Login")
+                // Bottom Section - Admin Login and Affiliate Access
+                VStack(spacing: 16) {
+                    HStack(spacing: 6) {
+                        Text("Admin")
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.blue)
+                            .foregroundColor(.secondary)
+                        
+                        Button(action: { showingAdminLogin = true }) {
+                            Text("Login")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.blue)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    
+                    HStack(spacing: 6) {
+                        Text("Affiliate")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                        
+                        Button(action: { showingAffiliateAccess = true }) {
+                            Text("Access")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.purple)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.bottom, 28)
             }
@@ -90,6 +106,9 @@ struct AuthenticationView: View {
         .sheet(isPresented: $showingAdminLogin) {
             AdminLoginView()
         }
+        .sheet(isPresented: $showingAffiliateAccess) {
+            AffiliateAccessView()
+        }
     }
 }
 
@@ -97,6 +116,7 @@ struct AdminLoginView: View {
     @EnvironmentObject var authManager: AuthenticationManager
     @State private var adminUsername = ""
     @State private var adminPassword = ""
+    @State private var adminPhoneNumber = ""
     @State private var isLoading = false
     @State private var showAlert = false
     @State private var alertMessage = ""
@@ -137,6 +157,17 @@ struct AdminLoginView: View {
                         SecureField("Enter team password", text: $adminPassword)
                             .textFieldStyle(OrdusTextFieldStyle())
                     }
+                    
+                    // Team Phone Number Field
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Phone Number")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        
+                        TextField("Enter phone number", text: $adminPhoneNumber)
+                            .textFieldStyle(OrdusTextFieldStyle())
+                            .keyboardType(.phonePad)
+                    }
                 }
                 .padding(.horizontal, 24)
                 
@@ -168,35 +199,9 @@ struct AdminLoginView: View {
                         .cornerRadius(28)
                         .shadow(color: Color.red.opacity(0.3), radius: 8, x: 0, y: 4)
                     }
-                    .disabled(isLoading || adminUsername.isEmpty || adminPassword.isEmpty)
+                    .disabled(isLoading || adminUsername.isEmpty || adminPassword.isEmpty || adminPhoneNumber.isEmpty)
                     .padding(.horizontal, 24)
                     
-                    // Team Info
-                    VStack(spacing: 8) {
-                        Text("Team Access")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.gray)
-                        
-                        VStack(spacing: 4) {
-                            Text("Available credentials:")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.gray)
-                            
-                            Text("admin / admin123")
-                                .font(.system(size: 12))
-                                .foregroundColor(.gray)
-                            
-                            Text("team / team123")
-                                .font(.system(size: 12))
-                                .foregroundColor(.gray)
-                            
-                            Text("employee / employee123")
-                                .font(.system(size: 12))
-                                .foregroundColor(.gray)
-                        }
-                        .multilineTextAlignment(.center)
-                    }
-                    .padding(.horizontal, 24)
                 }
                 .padding(.bottom, 40)
             }
@@ -223,7 +228,8 @@ struct AdminLoginView: View {
         Task {
             let success = await authManager.teamLogin(
                 username: adminUsername,
-                password: adminPassword
+                password: adminPassword,
+                phoneNumber: adminPhoneNumber
             )
 
             await MainActor.run {
@@ -361,6 +367,121 @@ struct OrdusTextFieldStyle: TextFieldStyle {
                     .stroke(Color.black.opacity(0.06), lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.05), radius: 4, x: 0, y: 2)
+    }
+}
+
+struct AffiliateAccessView: View {
+    @State private var affiliateCode = ""
+    @State private var showingDashboard = false
+    @State private var showAlert = false
+    @State private var alertMessage = ""
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Header
+                VStack(spacing: 0) {
+                    Text("Affiliate Access")
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.top, 60)
+                        .padding(.bottom, 40)
+                }
+                
+                // Affiliate Code Input
+                VStack(spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Affiliate Code")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        
+                        TextField("Enter your affiliate code", text: $affiliateCode)
+                            .textFieldStyle(OrdusTextFieldStyle())
+                            .autocapitalization(.allCharacters)
+                    }
+                    
+                    Text("Enter the affiliate code you received from your partner")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.gray)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20)
+                }
+                .padding(.horizontal, 24)
+                
+                Spacer()
+                
+                // Access Button
+                VStack(spacing: 16) {
+                    Button(action: accessDashboard) {
+                        HStack {
+                            Text("Access Dashboard")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(
+                            LinearGradient(
+                                colors: [Color.purple, Color.purple.opacity(0.8)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .cornerRadius(28)
+                        .shadow(color: Color.purple.opacity(0.3), radius: 8, x: 0, y: 4)
+                    }
+                    .disabled(affiliateCode.isEmpty)
+                    .padding(.horizontal, 24)
+                    
+                    // Demo Codes
+                    VStack(spacing: 8) {
+                        Text("Demo Codes:")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.gray)
+                        
+                        HStack(spacing: 12) {
+                            ForEach(["AFF123456", "AFF789012"], id: \.self) { code in
+                                Button(action: {
+                                    affiliateCode = code
+                                }) {
+                                    Text(code)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundColor(.purple)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.purple.opacity(0.1))
+                                        .cornerRadius(6)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 40)
+            }
+            .background(Color.white)
+            .navigationBarHidden(true)
+        }
+        .alert("Invalid Code", isPresented: $showAlert) {
+            Button("OK") { }
+        } message: {
+            Text(alertMessage)
+        }
+        .fullScreenCover(isPresented: $showingDashboard) {
+            AffiliateLinkView(affiliateCode: affiliateCode)
+        }
+    }
+    
+    private func accessDashboard() {
+        // Validate affiliate code (in a real app, this would check against a server)
+        let validCodes = ["AFF123456", "AFF789012", "AFF345678", "AFF901234"]
+        
+        if validCodes.contains(affiliateCode.uppercased()) {
+            showingDashboard = true
+        } else {
+            alertMessage = "Invalid affiliate code. Please check your code and try again."
+            showAlert = true
+        }
     }
 }
 

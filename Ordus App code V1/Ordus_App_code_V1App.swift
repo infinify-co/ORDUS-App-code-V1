@@ -30,9 +30,15 @@ struct Ordus_App_code_V1App: App {
             // Show appropriate view based on authentication status
             if authManager.isAuthenticated {
                 if authManager.isTeamMember {
-                    // Show team dashboard for company employees
-                    TeamDashboard()
-                        .environmentObject(authManager)
+                    // Team members need to select mode first
+                    if authManager.teamMode == nil {
+                        TeamModeSelectionView()
+                            .environmentObject(authManager)
+                    } else {
+                        // Show team dashboard after mode selection
+                        TeamDashboard()
+                            .environmentObject(authManager)
+                    }
                 } else {
                     // Show regular user dashboard
                     ContentView()
